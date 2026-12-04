@@ -4,3 +4,28 @@ __pycache__/
 .venv/
 node_modules/
 dist/
+.pytest_cache/
+
+# Never commit game files: this repo is public and contains no HyperBowl data.
+*.dat
+*.enc
+*.exe
+*.dll
+*.msi
+*.iso
+*.ico
+*.hbproj
+*.bak
+*.log
+/disc/
+/compat/
+/prefix/
+/Data/
+
+# Local secrets and editor junk
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+.idea/

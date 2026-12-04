@@ -1,0 +1,47 @@
+# HANDOFF: start here
+
+Goal: a **native desktop level editor (Python + PySide6)** for the original PC *HyperBowl Arcade Edition*
+(2001, not the Unity port), so people can build and modify bowling stages. Any custom level is only a test.
+
+If you're picking this up (new Claude session, Codex, or a human): read this file, then `docs/progress/*.md`,
+then `git log --oneline`. Everything needed is in the repo. Game data is NOT committed (`research/` is gitignored)
+and is re-creatable with the commands below.
+
+## Setup
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest
+mkdir -p research/original research/decoded
+D=~/Games/Hyperbowl/disc/HyperSrc/Data
+cp $D/*.dat $D/*.enc ~/Games/Hyperbowl/compat/HyperBowl-unpacked/Hyperbowl_unpacked.exe research/original/
+for f in research/original/*.enc; do PYTHONPATH=tools .venv/bin/python -m hbtools.scene decode "$f" > research/decoded/$(basename "$f" .enc).txt; done
+HB_DATA=$D PYTHONPATH=tools .venv/bin/python -m pytest -q
+PYTHONPATH=editor:tools .venv/bin/python -m hbeditor        # the editor
+```
+Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game actually reads:
+`~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data/`. **Back it up before writing.**
+
+## Status (updated 2026-12-03)
+| Area | State | Doc |
+|---|---|---|
+| Prior-art search | Done: nothing exists; the format is IZware GameExchange 2 | `docs/prior-art.md` |
+| Scene scripts `.enc` | **Done**: lossless codec, 45-command table, validator, field names (`scene.FIELDS`) | `docs/format-scene.md` |
+| Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
+| Geometry packs `levelN.dat` | **In progress** (Codex). WIP: `tools/hbtools/dat.py`, `export.py` | `docs/format-dat.md` (pending), `docs/progress/dat.md` |
+| Editor shell (PySide6) | **In progress** (Codex). WIP: `editor/hbeditor/` | `docs/progress/editor.md` |
+| In-game verification | Not started. Use computer-use to view the game. Back up `Data/` first | |
+
+## Key facts
+- A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
+- Six stage slots are hard-coded in the exe. Custom stages **replace** a slot. A 7th slot would need an exe patch.
+- Scene numbers: 0 common, 1 Classic/RegAlley, 2 Rome, 3 Yosemite/Forest, 4 High Seas/Ship, 5 SF 2099, 6 Tokyo.
+
+## Next steps
+1. Finish `.dat` byte-identical round-trip and glTF export, then get the viewport showing real level geometry.
+2. Wire `hbtools.scene` + `hbtools.dat` into the editor's backend adapter (`editor/hbeditor/model/`).
+3. First in-game test: a small edit (e.g. `parameter 0 bowl_time 30` → 60) installed via the editor, then verified on screen.
+4. Editor saves a modified stage, the game loads it, and the change is visible in-game.
+
+## Conventions
+- Branch `re/formats`. Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
+- Each delegated task keeps a running log at `docs/progress/<task>.md`: done / in progress / next / gotchas.
+- Commit trailers: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.

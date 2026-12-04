@@ -153,3 +153,67 @@ def apply_edits(pack, root_names, edits, expanded=()) -> int:
         node.matrices[0] = new.astype(node.matrices.dtype)
         changed += 1
     return changed
+
+
+# --- Duplicates (verified in-game: test 4, copies render and collide) ------------------------------
+
+@dataclass(frozen=True)
+class NodeCopy:
+    """Deep copy of the node at `source`, appended to the source's parent. Meshes/materials are shared."""
+    source: str
+    name: str
+
+
+def clone_node(node, name: str | None = None):
+    import copy
+
+    if node is None:
+        return None
+    twin = copy.copy(node)
+    twin.matrices = np.array(node.matrices)
+    twin.children = [clone_node(child) for child in node.children]
+    if name is not None:
+        twin.name = name
+    return twin
+
+
+def parent_of(pack, path: str):
+    root_name, *indices = path.split("/")
+    if not indices:
+        return None
+    return find(pack, "/".join([root_name, *indices[:-1]]))
+
+
+def apply_copies(pack, copies) -> list[tuple[object, object, str]]:
+    """Append copies in order. Returns (parent, clone, new path) so the caller can undo them."""
+    added = []
+    for entry in copies:
+        source = find(pack, entry.source)
+        parent = parent_of(pack, entry.source)
+        if source is None or parent is None:
+            raise KeyError(f"Cannot copy missing node {entry.source!r}")
+        twin = clone_node(source, entry.name)
+        parent.children.append(twin)
+        parent_path = entry.source.rsplit("/", 1)[0]
+        added.append((parent, twin, f"{parent_path}/{len(parent.children) - 1}"))
+    return added
+
+
+def remove_copies(added) -> None:
+    for parent, twin, _ in reversed(added):
+        assert parent.children and parent.children[-1] is twin
+        parent.children.pop()
+
+
+def remap_after_delete(path: str, deleted: str) -> str | None:
+    """Path of `path` once the sibling node at `deleted` is removed. None if it was inside `deleted`."""
+    if path == deleted or path.startswith(deleted + "/"):
+        return None
+    parent, index = deleted.rsplit("/", 1)
+    prefix = parent + "/"
+    if not path.startswith(prefix):
+        return path
+    head, _, rest = path[len(prefix):].partition("/")
+    if not head.isdigit() or int(head) <= int(index):
+        return path
+    return prefix + str(int(head) - 1) + ("/" + rest if rest else "")

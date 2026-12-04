@@ -89,3 +89,25 @@ def test_texture_edit_round_trips_through_the_pack(pack):
     levels = after.mipmaps()
     assert (after.width, after.height) == size and len(levels) == mips
     assert levels[0][..., 0].min() == 255 and levels[0][..., 1].max() == 0
+
+
+def test_copies_append_share_meshes_and_round_trip(pack):
+    from hbeditor.model.native_nodes import NodeCopy, apply_copies, remove_copies, remap_after_delete
+    nodes = editable_nodes(pack, ROOTS)
+    item, source, _ = by_label(nodes, "towers_front")
+    original = hashlib.sha256(pack.to_bytes()).hexdigest()
+    added = apply_copies(pack, [NodeCopy(item.path, "towers_front_copy1")])
+    (_, twin, path), = added
+    copy_item, copy_node, _ = editable_nodes(pack, ROOTS)[path]
+    assert copy_item.label == "towers_front_copy1" and copy_item.pivot == item.pivot
+    meshes = lambda n: [x.mesh for x in n.walk() if x.mesh is not None]  # noqa: E731
+    assert all(a is b for a, b in zip(meshes(copy_node), meshes(source))), "meshes are shared, not duplicated"
+    apply_edits(pack, ROOTS, [NodeEdit(path, (item.pivot[0] + 10, *item.pivot[1:]))])
+    reparsed = parse_dat(pack.to_bytes(), common=read_dat(DATA / "common.dat"))
+    assert [n.name for n in reparsed.walk()].count("towers_front_copy1") == 1
+    remove_copies(added)
+    apply_edits(pack, ROOTS, [])
+    assert hashlib.sha256(pack.to_bytes()).hexdigest() == original
+    assert remap_after_delete("r/17/2", "r/16") == "r/16/2"
+    assert remap_after_delete("r/15", "r/16") == "r/15"
+    assert remap_after_delete("r/16/1", "r/16") is None

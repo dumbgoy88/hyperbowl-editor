@@ -19,8 +19,33 @@ The editor starts with a procedural lane, ten pins, and a ball. Drag an asset in
 - **Navigate** with Alt + left drag to orbit, middle drag to pan, and the wheel to zoom. Hold the right mouse button and use WASD to fly. Q and E descend and ascend. Press F in the viewport to frame the selection or Home to frame the stage.
 - **Transform** with the Move, Rotate, and Scale handles. Enable Snap or hold Shift during a drag. The view supports textured, solid, and wireframe rendering.
 - **Save Project** writes a `.hbproj` with the stage text, camera, selection, and dock layout. Open a saved project from the menu or pass its path to `python -m hbeditor`.
-- **Open Game Stage** takes the original PC game's Data directory and a shipped stage slot. The editor validates the script with the common definitions and previews static loaded models from `levelN.dat` and `common.dat`. Native placements refer to pack markers. Edit those references in the Properties or Stage Script docks. Native pack authoring and animated previews are pending.
-- **Install & Play** validates an opened game stage, backs up its affected Data files, writes the encoded stage script, then launches the configured game. Set the Data folder and script under **File → Preferences**. Use **Game → Restore Originals** to restore the latest backup for that installation. The editor's procedural template exports as editable demo text.
+- **Open Game Stage** takes the original game's Data folder and a stage slot. Use the *installed* Data folder
+  (`~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data`) or the disc copy.
+- **Install & Play** validates the stage, backs up every Data file it will replace, writes the stage script and
+  (if you changed geometry or textures) `levelN.dat`, then launches the game. **Game → Restore Originals** puts the
+  backed-up files back. Set paths under **File → Preferences**.
+
+### Editing a real stage
+
+Everything below was checked in the real game (see `docs/progress/ingame.md`).
+
+- **Move level geometry.** The Outliner's *Level geometry* group lists the stage's parts (towers, lane, walls, pin
+  rack…). Click one (or click it in the viewport) and use the Move/Rotate/Scale handles or type values in Properties.
+  Moved pins keep their physics and scoring.
+- **Edit single pieces.** Properties → *Expand into parts* splits a group (e.g. the pin rack into ten pins).
+  *Collapse to parent* merges it back (only while none of its parts are moved).
+- **Add objects.** Ctrl+D duplicates the selected part; the copy appears in place and is selected so you can drag it
+  out. Copies render and collide in-game. Delete removes copies (original level geometry can't be deleted, because
+  the game's scripts refer to it by name).
+- **Swap textures.** Selecting a part lists its textures in Properties; *Replace…* imports any image (resized to the
+  original texture's size), *Revert* undoes it. Materials shared by every stage (common.dat) aren't editable here.
+- **Tune gameplay.** The *Stage Settings* tab (next to Properties) lists the stage's tuning values with plain names:
+  roll time, trackball force, ball speed, gutters, gravity/bounciness/friction… Values the stage doesn't set show
+  *common*; editing one adds an override, ↺ removes it. Values marked `*` are inferred and not yet verified in-game.
+- **Game objects.** Selecting an object in the Outliner (Pin1, Bowling_Ball…) shows its object, placement and physics
+  lines together with readable names. *Show in viewport* selects the level node the object sits on.
+- Everything is undoable and lands in the *Stage Script* view too. Save Project (`.hbproj`) keeps all edits,
+  including imported textures.
 
 The viewport asks Qt for OpenGL 3.3 core. On systems without a usable context, the script, Outliner, and Properties remain available.
 

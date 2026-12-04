@@ -71,3 +71,15 @@ editor. The stage loaded. Mid-roll the ball sat on a raised wooden surface with 
 the lane (the ramp), so a sloped generated surface is solid and rollable. Not conclusive: the ramp used the lane's
 own wood texture, which makes it hard to see. **Redo with a contrasting material and a side camera angle.** Restored
 with `restore_files`, byte-identical.
+
+## Test 9 (2026-12-04): PASS. Prefabs from other stages render, are textured and collide; removed geometry
+Through the editor pipeline (`Document.add_prefab`, `remove_geometry`, `NativeBackend.export`, `install_files`) on
+Classic: Tokyo's taxi (`tokyo/23/5`, turned 90° across the lane), Rome's column (`roman_v1v1/7/3`), SF 2099's fire
+hydrant (`fire_h`), and `towers_front` removed. `level1.dat` grew to 2,550,832 bytes (original 2,500,000) and the
+game loaded it without complaint, so packs may exceed their shipped size.
+- The attract demo showed the yellow hydrant on Classic's lane, and in play the taxi and column showed with their
+  own textures. The ball rolled up and over the low taxi, so that run didn't settle collision.
+- Rerun with Tokyo's Sony building (`tokyo/8/6`, 7 × 13 units) across the lane: the ball rolled into the facade and
+  stopped, and the roll ended **OUT OF TIME, 0 pins**. Cross-pack prefabs are solid.
+Restored with `restore_files`; every installed `.dat`/`.enc` is byte-identical to the disc (the disc's unused
+`level*.zip` files are never installed).

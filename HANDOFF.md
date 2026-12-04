@@ -28,12 +28,27 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
 | Editor (PySide6) | Shell done (Codex). **Native level-geometry editing done**: each child of a loaded `levelN.dat` root is a transformable node (gizmo + inspector + undo), exported into `levelN.dat`, saved in `.hbproj` | `docs/progress/editor.md`, `editor/hbeditor/model/native_nodes.py` |
-| In-game verification | Tests 1-8 PASS (8 partial): texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
+| In-game verification | Tests 1-9 PASS (8 partial; 9 = cross-stage prefabs solid in-game): texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
 - Six stage slots are hard-coded in the exe. Custom stages **replace** a slot. A 7th slot would need an exe patch.
 - Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
+
+## QoL + prefabs (2026-12-04)
+- **Prefabs** (`model/native_nodes.NodePrefab`, `views/prefabs.py`, catalog `editor/hbeditor/data/prefabs.json` by Codex,
+  `tools/hbtools/survey.py`): a node subtree from any pack (scene 0 = common.dat) is cloned into the stage; foreign
+  meshes/materials/textures are deep-copied once per source pack (memo seeded with common.dat resources so those stay
+  shared). Source packs: `native_scene.PackSources` (all packs parsed with the SAME common Pack object; identity matters
+  for the writer's back-references). `position` = bottom centre of the source bounds. Stored in `Project.node_copies`.
+- **Thumbnails**: `model/thumbnails.py`, QPainter painter's algorithm with affine texture brushes and back-face culling,
+  cached in `~/.cache/hyperbowl-editor/thumbnails` (bump `VERSION` when the look changes).
+- **Removed geometry**: `Project.removed_nodes` (paths); export strips meshes after edits (`remove_geometry`). Delete on an
+  original node does this; the viewport hides them, the Outliner strikes them out, Properties restores.
+- **Helpers**: `viewport/raycast.py` (CPU ray casts: surface drops, Drop to Floor), `Document.duplicate_array`,
+  `move_nodes`, `reset_transform`, grid size (`GLViewport.set_grid`, snap step), back-face culling (`Renderer.cull`;
+  GL_CCW front faces in the editor's frame), Codex: view presets, hide/isolate, Outliner filter, autosave/recovery.
+- In-game test 9 (see `docs/progress/ingame.md`).
 
 ## RESUME HERE (session ended 2026-12-03 ~22:30 EST)
 

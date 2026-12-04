@@ -8,6 +8,23 @@ minute later.
 
 ![The editor with HyperBowl's Classic lane open and the pin rack selected](docs/images/editor.jpg)
 
+## Latest updates
+
+- **2026-12-04 12:16 EST** · **Prefabs from every lane.** A new *Prefabs* panel holds 83 props from all six lanes
+  plus the bowling set, each with a textured thumbnail: Tokyo Tower, taxis, cable cars, Roman columns and statues, the
+  ship's cannon and wheel, redwoods, a fire hydrant, the winner's trophy. Drag one onto the lane and it lands on the
+  surface under the cursor. Checked in the real game: a building from Tokyo placed across Classic's lane stops the
+  ball. *Browse game files* lists every model in every pack. New editing helpers:
+  - **Duplicate Array** (Ctrl+Shift+D) copies something in a row.
+  - **Drop to Floor** (End) lowers the selection onto the surface below it.
+  - **Delete** now removes original lane pieces from the game too, and you can restore them.
+  - **Grid size** is adjustable, and snapping follows it.
+  - The editor now hides back faces the way the game does, as well as autosave with crash recovery, view presets
+    (Ctrl+1/3/7), hide/isolate (H, Shift+H, Alt+H) and an Outliner search box.
+- **2026-12-03 23:21 EST** · **Public release.** One-command Linux install (`./install.sh`) and this README.
+- **2026-12-03 22:20 EST** · **Build new shapes.** Box, ramp, plane and cylinder primitives, solid in-game.
+- **2026-12-03 20:58 EST** · **Duplicates and texture swaps** checked in the real game, including collision.
+
 ## Wait, what's HyperBowl?
 
 HyperBowl is bowling as arcade spectacle. It debuted in **1999 at the Sony Metreon in San Francisco** as an arcade
@@ -84,12 +101,14 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 
 1. **File → Open Game Stage** → keep the suggested folder → pick a lane (e.g. *Classic*).
 2. **Look around:** Alt + left-drag to orbit, middle-drag to pan, the wheel to zoom. Hold the right mouse button and
-   use WASD to fly (Q/E down/up). **F** frames the selection.
+   use WASD to fly (Q/E down/up). **F** frames the selection, Ctrl+7/1/3 look from the top/front/side, and **H**
+   hides the selection (Shift+H isolates it, Alt+H shows everything again).
 3. **Change something:** click a tower and drag the arrows, or use **Add → Box** and put it on the lane.
 4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
    **Game → Restore Originals** puts everything back.
 
-Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file.
+Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file. Unsaved work is
+autosaved every 90 seconds, and the editor offers to recover it after a crash.
 
 ### What you can do
 
@@ -100,9 +119,18 @@ Everything below was checked in the real game, not just in the editor ([test log
   Properties. Moved pins keep their physics and scoring.
 - **Edit single pieces.** Properties → *Expand into parts* splits a group, e.g. the pin rack into ten pins.
   *Collapse to parent* merges it back (only while none of its parts are moved).
+- **Place props from any lane.** The *Prefabs* panel (left, next to Assets) shows the curated props of all six lanes
+  with thumbnails. Pick a stage or search, then drag a prop into the 3D view (it lands on whatever surface is under
+  the cursor), or select it and press *Place*. *Browse game files* in the stage list opens every model in every
+  pack, if you want something that isn't in the catalog.
 - **Duplicate anything.** Ctrl+D copies the selected part in place and selects the copy so you can drag it out.
-  Copies render, and **the ball collides with them**. Delete removes copies. Original geometry can't be deleted
-  because the game's scripts refer to it by name.
+  **Edit → Duplicate Array** (Ctrl+Shift+D) makes a whole row of copies with a step offset and rotation (fences,
+  columns, pin gauntlets). Copies render, and **the ball collides with them**.
+- **Remove original pieces.** Delete on an original part removes it from the game. Its name stays, so the lane's
+  scripts keep working. The Outliner shows it struck out, and *Restore geometry* in Properties brings it back.
+- **Put things down neatly.** **End** drops the selection onto the surface below it. The toolbar's grid size is
+  also the snap step (turn on *Snap*, or hold Shift while dragging). *Reset transform* puts a part back where the
+  game had it.
 - **Build new shapes.** The *Add* menu puts a **box, ramp, plane or cylinder** where you're looking (Ctrl+Shift+B /
   R / P / Y). Properties → *Shape* sets its size in world units and its material. Shapes are solid in-game.
 - **Swap textures.** Selecting a part lists its textures in Properties. *Replace…* imports any image (resized to the
@@ -120,7 +148,7 @@ The 3D view needs OpenGL 3.3 (any GPU from the last decade). Without it, the scr
 ## What's planned
 
 **Done:** all game formats read and written byte for byte · 3D editor · moving, splitting and duplicating level
-geometry · new shapes (box, ramp, plane, cylinder) · texture swapping · gameplay tuning · one-click install & play
+geometry · prefabs from every lane · removing original pieces · new shapes (box, ramp, plane, cylinder) · texture swapping · gameplay tuning · one-click install & play
 with automatic backups · one-command Linux install.
 
 **Next:**

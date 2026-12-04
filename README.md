@@ -37,6 +37,8 @@ Everything below was checked in the real game (see `docs/progress/ingame.md`).
 - **Add objects.** Ctrl+D duplicates the selected part; the copy appears in place and is selected so you can drag it
   out. Copies render and collide in-game. Delete removes copies (original level geometry can't be deleted, because
   the game's scripts refer to it by name).
+- **Add shapes.** The *Add* menu puts a box, ramp, plane or cylinder at the camera's focus point (Ctrl+Shift+B / R /
+  P / Y). Properties → *Shape* sets its kind, size in world units and material. Shapes are solid in-game.
 - **Swap textures.** Selecting a part lists its textures in Properties; *Replace…* imports any image (resized to the
   original texture's size), *Revert* undoes it. Materials shared by every stage (common.dat) aren't editable here.
 - **Tune gameplay.** The *Stage Settings* tab (next to Properties) lists the stage's tuning values with plain names:

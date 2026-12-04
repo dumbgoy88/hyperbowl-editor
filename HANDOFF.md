@@ -28,7 +28,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
 | Editor (PySide6) | Shell done (Codex). **Native level-geometry editing done**: each child of a loaded `levelN.dat` root is a transformable node (gizmo + inspector + undo), exported into `levelN.dat`, saved in `.hbproj` | `docs/progress/editor.md`, `editor/hbeditor/model/native_nodes.py` |
-| In-game verification | Tests 1-6 PASS: texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
+| In-game verification | Tests 1-8 PASS (8 partial): texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
@@ -36,7 +36,8 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
 ## Next steps
-0. Roadmap for imports/geometry: `docs/PLAN-models-geometry.md` (reviewed). Grid done; next is M1 mesh writer + in-game cube.
+0. Roadmap for imports/geometry: `docs/PLAN-models-geometry.md` (reviewed). Done: grid, M1 mesh writer (`hbtools/build.py`),
+   in-game cube (test 7), primitives in the Add menu (`NodePrimitive`, test 8 partial). Next: redo test 8 clearly, then M4 glTF/OBJ import.
 1. Assets dock (native): lists level + common.dat roots (digits = scoreboard numerals). Placing new models into native
    stages is not supported yet (see 3).
 2. ~~Deeper node editing~~ done: "Expand into parts" (inspector) replaces a node with its children (e.g. single pins).

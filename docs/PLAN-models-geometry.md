@@ -141,7 +141,7 @@ milestones, `docs/progress/<task>.md` logs, and the usage watcher (stops Codex a
 - Collision: imported and built geometry is **solid by default**. The decorative toggle comes once it's verified in-game.
 - Textures: downscale to ≤ 256 px.
 - **Order:** grid → shared mesh core (M1 writer, M2 materials, M3 in-game cube made as an editor primitive) →
-  **G2-lite primitives** (box, ramp, plane, cylinder with sizing handles) → M4 glTF/OBJ import + model library →
+  **G2-lite primitives** (box, ramp, plane, cylinder with sizing handles). **Done 2026-12-03**: Add menu, Shape section; tests 7-8 → M4 glTF/OBJ import + model library →
   G0 Edit in Blender → G1 component editing → G3/G4.
 
 ## Questions for you (answered above)

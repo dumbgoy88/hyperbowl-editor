@@ -105,9 +105,80 @@ class Document(QObject):
         return nodes(self.stage, self.project.expanded_nodes) if nodes else {}
 
     def sync_textures(self) -> None:
+        """Push project-level pack changes (copies, textures) into the mesh provider."""
+        copies = getattr(self.provider, "set_node_copies", None)
+        dropped = bool(copies and copies(self.project.node_copies))
         setter = getattr(self.provider, "set_texture_edits", None)
-        if setter and setter(self.project.texture_edits):
+        dropped |= bool(setter and setter(self.project.texture_edits))
+        if dropped:
             self.textures_changed.emit()
+
+    def selected_nodes(self) -> dict:
+        return {k: v for k, v in self.node_items().items() if k in self.selection}
+
+    def copy_paths(self) -> set[str]:
+        """Current paths of duplicated nodes (they are appended, so index >= the original child count)."""
+        added = getattr(self.provider, "_added_copies", [])
+        return {path for _, _, path in added}
+
+    def duplicate_nodes(self) -> None:
+        """Ctrl+D on level nodes: copy in place (shared meshes) and select the copies."""
+        from ..model.native_nodes import NodeCopy
+        nodes = self.selected_nodes()
+        if not nodes:
+            return
+        names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
+        copies = list(self.project.node_copies)
+        edits = {e.path: e for e in self.project.node_edits}
+        for item in nodes.values():
+            n = 1
+            while f"{item.label}_copy{n}" in names:
+                n += 1
+            names.add(f"{item.label}_copy{n}")
+            copies.append(NodeCopy(item.path, f"{item.label}_copy{n}"))
+        project = replace(self.project, node_copies=tuple(copies))
+        before = set(self.node_items())
+        self.provider.set_node_copies(project.node_copies)  # preview, to learn the copies' paths
+        after = self._items_for(project)
+        new_keys = set(after) - before
+        # copies start at the source's pose so they appear exactly on top of it
+        for key in new_keys:
+            source = next(c for c in project.node_copies if c.name == after[key].label)
+            if source.source in edits:
+                e = edits[source.source]
+                edits[after[key].path] = NodeEdit(after[key].path, e.position, e.rotation, e.scale)
+        self.provider.set_node_copies(self.project.node_copies)  # back; change() re-syncs via apply()
+        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
+        self.change(project, "Duplicate", new_keys)
+
+    def delete_nodes(self) -> bool:
+        """Delete selected duplicated nodes. Original level nodes are never deleted. Returns True if handled."""
+        from ..model.native_nodes import remap_after_delete
+        nodes = self.selected_nodes()
+        if not nodes:
+            return False
+        copy_paths = self.copy_paths()
+        targets = sorted((i.path for i in nodes.values() if i.path in copy_paths),
+                         key=lambda p: [int(x) if x.isdigit() else x for x in p.split("/")], reverse=True)
+        if not targets:
+            return True  # selection is original geometry: nothing to delete
+        project = self.project
+        added = {path: twin.name for _, twin, path in getattr(self.provider, "_added_copies", [])}
+        for path in targets:  # deepest/highest index first keeps earlier paths valid
+            name = added.get(path)
+            gone = next(c for c in project.node_copies if c.name == name)
+            # copies of the deleted copy are rebased onto its source (identical content, sub-paths kept)
+            copies = [replace(c, source=gone.source + c.source[len(path):])
+                      if c.source == path or c.source.startswith(path + "/") else c
+                      for c in project.node_copies if c.name != name]
+            remap = lambda p, path=path: remap_after_delete(p, path)  # noqa: E731
+            copies = [replace(c, source=remap(c.source)) for c in copies if remap(c.source) is not None]
+            edits = [replace(e, path=remap(e.path)) for e in project.node_edits if remap(e.path) is not None]
+            expanded = [remap(p) for p in project.expanded_nodes if remap(p) is not None]
+            project = replace(project, node_copies=tuple(copies), node_edits=tuple(edits),
+                              expanded_nodes=tuple(expanded))
+        self.change(project, "Delete copies", set())
+        return True
 
     def set_texture(self, material: str, png: bytes | None, label: str) -> None:
         """Replace (png bytes) or revert (None) a level material's texture."""

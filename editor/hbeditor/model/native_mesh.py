@@ -47,6 +47,8 @@ class NativeMeshes:
         self.triangulate = triangulate
         self.converted: dict[str, tuple[Mesh, ...]] = {}
         self.texture_edits: tuple = ()
+        self.node_copies: tuple = ()
+        self._added_copies: list = []
         self.material = lru_cache(maxsize=None)(self.surface)
 
     def surface(self, material):
@@ -61,6 +63,19 @@ class NativeMeshes:
             from .native_textures import level_materials
             self._owned = level_materials(self.pack)
         return self._owned
+
+    def set_node_copies(self, copies: tuple) -> bool:
+        """Re-apply duplicated nodes to the in-memory pack. Returns True when caches were dropped."""
+        if copies == self.node_copies:
+            return False
+        from .native_nodes import apply_copies, remove_copies
+        remove_copies(self._added_copies)
+        self._added_copies = apply_copies(self.pack, copies)
+        self.node_copies = copies
+        self._nodes_key = None
+        for key in [k for k in self.converted if k.startswith(NODE_PREFIX)]:
+            del self.converted[key]
+        return True
 
     def set_texture_edits(self, edits: tuple) -> bool:
         """Returns True when cached meshes were dropped (the renderer must re-upload)."""

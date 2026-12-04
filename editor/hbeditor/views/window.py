@@ -130,7 +130,7 @@ class MainWindow(QMainWindow):
         edit.addAction(self.action("Copy Selection", self.copy, "Ctrl+C"))
         edit.addAction(self.action("Paste Commands", self.paste, "Ctrl+V"))
         edit.addAction(self.action("Duplicate Selection", self.duplicate, "Ctrl+D"))
-        edit.addAction(self.action("Delete Selection", self.document.delete, "Delete"))
+        edit.addAction(self.action("Delete Selection", self.delete, "Delete"))
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
 
         view = self.menuBar().addMenu("&View")
@@ -203,7 +203,14 @@ class MainWindow(QMainWindow):
         self.document.paste(QApplication.clipboard().text())
 
     def duplicate(self) -> None:
+        if self.document.selected_nodes():
+            self.document.duplicate_nodes()
+            return
         self.document.paste(self.document.copy(), "Duplicate selection")
+
+    def delete(self) -> None:
+        if not self.document.delete_nodes():  # level nodes: only duplicates can be deleted
+            self.document.delete()
 
     def select_all(self) -> None:
         self.document.select({record.id for record in self.document.stage.records})

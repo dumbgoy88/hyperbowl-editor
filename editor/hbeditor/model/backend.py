@@ -7,7 +7,7 @@ from . import native_scene
 from .demo import DemoMeshes, template
 from .meshes import MeshProvider
 from .native_mesh import open_pack
-from .native_nodes import NodeEdit
+from .native_nodes import NodeCopy, NodeEdit
 from .native_textures import TextureEdit
 from .schema import SCHEMA
 from .stage import Diagnostic, Stage
@@ -30,6 +30,8 @@ class Project:
     expanded_nodes: tuple[str, ...] = ()
     # Replaced textures of level-owned materials (see native_textures.py).
     texture_edits: tuple[TextureEdit, ...] = ()
+    # Duplicated level nodes, applied in order before node edits (see native_nodes.NodeCopy).
+    node_copies: tuple[NodeCopy, ...] = ()
 
 
 class ProjectBackend(Protocol):
@@ -117,7 +119,7 @@ class NativeBackend:
         if not project.script_name:
             raise ValueError("Open a native stage before exporting its encoded script")
         files = {project.script_name: native_scene.encode(project.stage.text)}
-        if project.node_edits or project.texture_edits:
+        if project.node_edits or project.texture_edits or project.node_copies:
             files.update(export_level(project))
         return files
 
@@ -134,6 +136,8 @@ def export_level(project: Project) -> dict[str, bytes]:
     if level is None:
         raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
     pack = dat.read_dat(level, common=common)
+    from .native_nodes import apply_copies
+    apply_copies(pack, project.node_copies)
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)

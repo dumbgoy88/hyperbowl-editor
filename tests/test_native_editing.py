@@ -152,3 +152,45 @@ def test_texture_replace_export_undo_and_project_file(document, tmp_path):
     document.undo.redo()
     document.set_texture("a_wood_regalley_v1v1", None, "Revert")
     assert document.project.texture_edits == ()
+
+
+def test_duplicate_move_delete_and_export(document, tmp_path):
+    towers = next(k for k, v in document.node_items().items() if v.label == "towers_front")
+    document.select({towers})
+    document.duplicate_nodes()
+    (copy_key,) = document.selection
+    copy_item = document.node_items()[copy_key]
+    assert copy_item.label == "towers_front_copy1"
+    x, y, z = copy_item.pivot
+    document.set_node_edits({copy_item.path: NodeEdit(copy_item.path, (x + 10.1, y, z - 17))}, "Move")
+
+    files = BACKENDS["native"].export(document.project)
+    from hbtools.dat import parse_dat, read_dat
+    pack = parse_dat(files["level1.dat"], common=read_dat(document.project.data_dir / "common.dat"))
+    copies = [n for n in pack.walk() if n.name == "towers_front_copy1"]
+    assert len(copies) == 1 and copies[0].matrix[0, 3] == pytest.approx(10.1, abs=1e-3)
+
+    path = tmp_path / "dup.hbproj"
+    save_project(path, document.project, {})
+    loaded, _ = load_project(path)
+    assert loaded.node_copies == document.project.node_copies
+
+    document.select({copy_key})
+    document.duplicate_nodes()  # copy of the moved copy keeps its pose
+    (second,) = document.selection
+    assert next(i for i in document.instances() if i.id == second).position == pytest.approx((x + 10.1, y, z - 17))
+
+    document.select({copy_key})
+    assert document.delete_nodes()
+    labels = [v.label for v in document.node_items().values()]
+    assert "towers_front_copy1" not in labels and "towers_front_copy1_copy1" in labels
+    moved = next(i for i in document.instances() if document.node_label(i.id) == "towers_front_copy1_copy1")
+    assert moved.position == pytest.approx((x + 10.1, y, z - 17)), "edits follow the remapped path"
+
+    towers_item = document.node_items()[towers]
+    document.select({towers})
+    assert document.delete_nodes() and towers in document.node_items(), "originals are never deleted"
+    assert towers_item.label == "towers_front"
+    for _ in range(4):
+        document.undo.undo()
+    assert document.project.node_copies == ()

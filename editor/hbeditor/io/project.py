@@ -7,7 +7,7 @@ import tempfile
 from typing import Any
 
 from ..model.backend import BACKENDS, Project
-from ..model.native_nodes import NodeEdit
+from ..model.native_nodes import NodeCopy, NodeEdit
 from ..model.native_textures import TextureEdit
 from ..model.stage import Stage
 
@@ -37,6 +37,7 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
             for e in project.node_edits
         ],
         "expanded_nodes": list(project.expanded_nodes),
+        "node_copies": [{"source": c.source, "name": c.name} for c in project.node_copies],
         "texture_edits": [
             {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
         ],
@@ -73,5 +74,9 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
                          for t in payload.get("texture_edits", []))
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid texture edits in project: {error}") from error
+    try:
+        copies = tuple(NodeCopy(str(c["source"]), str(c["name"])) for c in payload.get("node_copies", []))
+    except (KeyError, TypeError) as error:
+        raise ValueError(f"Invalid node copies in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
-                   tuple(expanded), textures), state
+                   tuple(expanded), textures, copies), state

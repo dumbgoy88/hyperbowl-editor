@@ -28,6 +28,13 @@ class Inspector(QScrollArea):
 
     def refresh(self) -> None:
         selected = [record for record in self.document.stage.records if record.id in self.document.selection]
+        nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
+        if nodes and not selected:
+            signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits)
+            if signature != self.signature:
+                self.signature = signature
+                self.node_panel(nodes)
+            return
         signature = tuple(selected)
         if signature == self.signature:
             return
@@ -153,6 +160,65 @@ class Inspector(QScrollArea):
 
         widget.editingFinished.connect(update_text)
         return widget
+
+    def node_panel(self, nodes: dict) -> None:
+        """Transform editor for native .dat nodes (pose about each node's pivot)."""
+        from ..model.native_nodes import NodeEdit
+
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 12, 10, 12)
+        layout.setSpacing(12)
+        self.setWidget(panel)
+        title = QLabel(next(iter(nodes.values())).label if len(nodes) == 1 else f"{len(nodes)} nodes selected")
+        title.setObjectName("propertyTitle")
+        layout.addWidget(title)
+        note = QLabel("Level geometry node (levelN.dat). Transforms are applied to the pack on Install.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        edits = {edit.path: edit for edit in self.document.project.node_edits}
+
+        def pose(item):
+            edit = edits.get(item.path)
+            return edit or NodeEdit(item.path, item.pivot)
+
+        form = QFormLayout()
+        layout.addLayout(form)
+        for attribute, label in (("position", "Position"), ("rotation", "Rotation"), ("scale", "Scale")):
+            values = [getattr(pose(item), attribute) for item in nodes.values()]
+            container = QWidget()
+            row = QHBoxLayout(container)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(3)
+            for axis in range(3):
+                control = self.decimal(values[0][axis])
+                control.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+                control.setPrefix(f"{'XYZ'[axis]} ")
+                control.setMinimumWidth(48)
+                if any(v[axis] != values[0][axis] for v in values):
+                    control.lineEdit().setText(f"{'XYZ'[axis]} —")
+
+                def update(spin=control, dim=axis, attr=attribute, initial=control.value()) -> None:
+                    if spin.value() == initial:
+                        return
+                    changed = {}
+                    for item in nodes.values():
+                        current = pose(item)
+                        vector = list(getattr(current, attr))
+                        vector[dim] = spin.value()
+                        changed[item.path] = NodeEdit(item.path, **{
+                            "position": current.position, "rotation": current.rotation,
+                            "scale": current.scale, attr: tuple(vector)})
+                    self.document.set_node_edits(changed, f"Edit {attr} {'XYZ'[dim]}")
+
+                control.editingFinished.connect(update)
+                row.addWidget(control)
+            form.addRow(label, container)
+        reset = QPushButton("Reset transform")
+        reset.clicked.connect(lambda: self.document.set_node_edits(
+            {item.path: NodeEdit(item.path, item.pivot) for item in nodes.values()}, "Reset transform"))
+        layout.addWidget(reset)
+        layout.addStretch()
 
     @staticmethod
     def decimal(value: float) -> QDoubleSpinBox:

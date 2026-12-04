@@ -61,6 +61,19 @@ class Outliner(QTreeWidget):
                         item.setToolTip(0, record.raw.strip())
                         self.items[record.id] = item
                     parent.setExpanded(expanded.get((index, group), group == "Objects"))
+                nodes = self.document.node_items() if index == stage.scene_index else {}
+                if nodes:
+                    group = "Level geometry"
+                    edited = {edit.path for edit in self.document.project.node_edits}
+                    parent = QTreeWidgetItem(root, [f"{group}  ({len(nodes)})"])
+                    parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+                    self.groups[index, group] = parent
+                    for key, node in nodes.items():
+                        item = QTreeWidgetItem(parent, [node.label + ("  •" if node.path in edited else "")])
+                        item.setData(0, ROLE, key)
+                        item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
+                        self.items[key] = item
+                    parent.setExpanded(expanded.get((index, group), True))
             self.selection_from_document()
             self.verticalScrollBar().setValue(scroll)
 

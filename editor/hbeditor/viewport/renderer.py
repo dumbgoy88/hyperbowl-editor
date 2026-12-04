@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 from OpenGL import GL as gl
 from OpenGL.GL.shaders import compileProgram, compileShader
+from OpenGL.raw.GL.VERSION.GL_2_0 import glVertexAttribPointer
 from PySide6.QtOpenGL import QOpenGLFramebufferObject, QOpenGLFramebufferObjectFormat
 
 from ..model.meshes import Instance, Mesh, MeshProvider
@@ -73,7 +74,7 @@ class Buffer:
         gl.glBufferData(gl.GL_ELEMENT_ARRAY_BUFFER, indices.nbytes, indices, gl.GL_STATIC_DRAW)
         for index, size, offset in ((0, 3, 0), (1, 3, 12), (2, 2, 24)):
             gl.glEnableVertexAttribArray(index)
-            gl.glVertexAttribPointer(index, size, gl.GL_FLOAT, gl.GL_FALSE, 32, ctypes.c_void_p(offset))
+            glVertexAttribPointer(index, size, gl.GL_FLOAT, gl.GL_FALSE, 32, ctypes.c_void_p(offset))
         texture = 0
         if mesh.texture is not None:
             pixels = np.ascontiguousarray(mesh.texture, np.uint8)

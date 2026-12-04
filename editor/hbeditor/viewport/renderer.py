@@ -101,13 +101,63 @@ class Buffer:
         gl.glDeleteBuffers(2, [self.vbo, self.ebo])
 
 
+GRID_VERTEX = """
+#version 330 core
+layout(location=0) in vec3 position;
+uniform mat4 viewProjection;
+uniform float extent;
+uniform float height;
+out vec3 world;
+void main() {
+    world = vec3(position.x * extent, height, position.z * extent);
+    gl_Position = viewProjection * vec4(world, 1);
+}
+"""
+
+# Infinite-style grid: 1/10/100/1000-unit levels, each faded by its on-screen density, so the grid
+# reads at pin scale and across a whole stage. Axis lines: X red, Z blue.
+GRID_FRAGMENT = """
+#version 330 core
+in vec3 world;
+uniform vec3 eye;
+uniform float extent;
+out vec4 pixel;
+float lines(vec2 p, float spacing) {
+    vec2 coord = p / spacing;
+    vec2 width = fwidth(coord);
+    vec2 g = abs(fract(coord - .5) - .5) / max(width, vec2(1e-6));
+    return 1. - min(min(g.x, g.y), 1.);
+}
+float density(vec2 p, float spacing) {
+    float pixels = spacing / max(length(fwidth(p)), 1e-6);  // screen pixels per grid cell
+    return smoothstep(6., 24., pixels);
+}
+void main() {
+    vec2 p = world.xz;
+    float a = 0.;
+    vec3 rgb = vec3(.20, .26, .32);
+    for (int i = 0; i < 4; i++) {
+        float s = pow(10., float(i));
+        float w = density(p, s) * (.32 + .16 * float(i));
+        a = max(a, lines(p, s) * w);
+    }
+    vec2 d = fwidth(p);
+    float xAxis = 1. - min(abs(p.y) / max(d.y, 1e-6), 1.);
+    float zAxis = 1. - min(abs(p.x) / max(d.x, 1e-6), 1.);
+    if (xAxis > .01) { rgb = mix(rgb, vec3(.86, .30, .30), xAxis); a = max(a, xAxis * .9); }
+    if (zAxis > .01) { rgb = mix(rgb, vec3(.30, .52, .92), zAxis); a = max(a, zAxis * .9); }
+    float edge = 1. - smoothstep(.85, 1., max(abs(p.x), abs(p.y)) / extent);
+    float horizon = 1. - smoothstep(.55, 1., length(world - eye) / (extent * 2.));
+    pixel = vec4(rgb, a * edge * horizon);
+    if (pixel.a < .005) discard;
+}
+"""
+
+
 def grid() -> Mesh:
-    vertices = []
-    for value in range(-40, 41):
-        vertices.extend(((value, -.18, -40), (value, -.18, 40),
-                         (-40, -.18, value), (40, -.18, value)))
-    pos = np.asarray(vertices, np.float32)
-    return Mesh(pos, np.arange(len(pos), dtype=np.uint32), np.zeros((len(pos), 2), np.float32),
+    """Unit quad scaled to `extent` in the grid shader."""
+    pos = np.array([(-1, 0, -1), (1, 0, -1), (1, 0, 1), (-1, 0, 1)], np.float32)
+    return Mesh(pos, np.array([0, 1, 2, 0, 2, 3], np.uint32), np.zeros((4, 2), np.float32),
                 np.zeros_like(pos), color=(.145, .192, .24))
 
 
@@ -119,6 +169,13 @@ class Renderer:
         self.uniforms = {name: gl.glGetUniformLocation(self.program, name) for name in names}
         self.buffers: dict[str, tuple[Buffer, ...]] = {}
         self.grid = Buffer.create(grid())
+        self.grid_program = compileProgram(compileShader(GRID_VERTEX, gl.GL_VERTEX_SHADER),
+                                           compileShader(GRID_FRAGMENT, gl.GL_FRAGMENT_SHADER))
+        self.grid_uniforms = {name: gl.glGetUniformLocation(self.grid_program, name)
+                              for name in ("viewProjection", "extent", "height", "eye")}
+        self.grid_extent = 50.
+        self.grid_height = -.18
+        self.eye = np.zeros(3)
         self.pick_buffer: QOpenGLFramebufferObject | None = None
 
     def reset(self) -> None:
@@ -131,6 +188,7 @@ class Renderer:
         self.pick_buffer = None
         self.reset()
         self.grid.close()
+        gl.glDeleteProgram(self.grid_program)
         gl.glDeleteProgram(self.program)
 
     def matrix(self, name: str, matrix: np.ndarray) -> None:
@@ -158,8 +216,6 @@ class Renderer:
         self.flag("flatColor", 1)
         if not picking:
             self.matrix("model", np.identity(4))
-            self.color("color", self.grid.color)
-            self.grid.draw(gl.GL_LINES)
         wireframe = not picking and mode == "Wireframe"
         if wireframe:
             gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_LINE)
@@ -184,10 +240,29 @@ class Renderer:
                 gl.glBindTexture(gl.GL_TEXTURE_2D, buffer.texture)
                 buffer.draw()
         gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_FILL)
+        if not picking:
+            self.draw_grid(view_projection)
         gl.glBindVertexArray(0)
         gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
         gl.glDisable(gl.GL_DEPTH_TEST)
         gl.glUseProgram(0)
+
+    def draw_grid(self, view_projection: np.ndarray) -> None:
+        """Transparent grid after opaque geometry: depth-tested, not depth-written."""
+        gl.glUseProgram(self.grid_program)
+        u = self.grid_uniforms
+        gl.glUniformMatrix4fv(u["viewProjection"], 1, gl.GL_FALSE,
+                              np.ascontiguousarray(view_projection.T, np.float32))
+        gl.glUniform1f(u["extent"], float(self.grid_extent))
+        gl.glUniform1f(u["height"], float(self.grid_height))
+        gl.glUniform3f(u["eye"], *map(float, self.eye))
+        gl.glEnable(gl.GL_BLEND)
+        gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)
+        gl.glDepthMask(gl.GL_FALSE)
+        self.grid.draw()
+        gl.glDepthMask(gl.GL_TRUE)
+        gl.glDisable(gl.GL_BLEND)
+        gl.glUseProgram(self.program)
 
     def pick(self, x: int, y: int, width: int, height: int, default_fbo: int,
              matrix: np.ndarray, items: tuple[Instance, ...], provider: MeshProvider) -> str | None:

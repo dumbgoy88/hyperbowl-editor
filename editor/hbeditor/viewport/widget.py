@@ -96,13 +96,48 @@ class GLViewport(QOpenGLWidget):
     def refresh(self) -> None:
         self.items = self.document.instances()
         self.drag = None
+        self.fit_world()
         self.update()
+
+    def fit_world(self) -> None:
+        """Grid and camera range cover the open stage (shipped stages span up to ~3850 units with sky)."""
+        lo, hi = self.world_bounds()
+        radius = float(np.max(np.abs(np.concatenate([lo, hi])))) if lo is not None else 0.
+        self.world_radius = radius
+        extent = max(50., 10 ** np.ceil(np.log10(max(radius, 1.) * 1.25)) / 2, radius * 1.25)
+        self.camera.far = max(10000., extent * 6)
+        if self.renderer:
+            self.renderer.grid_extent = extent
+            self.renderer.grid_height = -.18 if self.document.project.backend == "demo" else 0.
+
+    def world_bounds(self):
+        cache = getattr(self, "_bounds_cache", None)
+        if cache is None or cache[0] is not self.document.provider:
+            cache = self._bounds_cache = (self.document.provider, {})
+        boxes = cache[1]
+        los, his = [], []
+        for item in self.items:
+            if item.model not in boxes:
+                points = [m.positions for m in self.document.provider.meshes(item.model) if len(m.positions)]
+                boxes[item.model] = None if not points else (
+                    np.min([p.min(0) for p in points], 0), np.max([p.max(0) for p in points], 0))
+            box = boxes[item.model]
+            if box is None:
+                continue
+            lo, hi = box
+            corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+            matrix = transform(item)
+            world = corners @ matrix[:3, :3].T + matrix[:3, 3]
+            los.append(world.min(0))
+            his.append(world.max(0))
+        return (np.min(los, 0), np.max(his, 0)) if los else (None, None)
 
     def initializeGL(self) -> None:
         try:
             if self.context().isOpenGLES() or self.context().format().version() < (3, 3):
                 raise RuntimeError("OpenGL 3.3 core is required for the 3D view.")
             self.renderer = Renderer()
+            self.fit_world()
             self.context().aboutToBeDestroyed.connect(self.release_gl)
         except Exception as error:
             QTimer.singleShot(0, lambda message=str(error): self.unavailable.emit(message))
@@ -124,6 +159,7 @@ class GLViewport(QOpenGLWidget):
         gl.glViewport(0, 0, round(self.width() * ratio), round(self.height() * ratio))
         items = self.items if not self.drag else tuple(self.drag.preview.get(item.id, item) for item in self.items)
         matrix = self.view_matrix()
+        self.renderer.eye = self.camera.eye
         self.renderer.draw(matrix, items, self.document.provider, self.document.selection, self.mode)
         self.paint_overlay(matrix)
 
@@ -278,7 +314,7 @@ class GLViewport(QOpenGLWidget):
 
     def wheelEvent(self, event) -> None:
         self.camera.distance = float(np.clip(self.camera.distance * (.88 ** (event.angleDelta().y() / 120)),
-                                             .06, 5000))
+                                             .06, max(5000., getattr(self, "world_radius", 0.) * 3)))
         self.update()
 
     def keyPressEvent(self, event) -> None:
@@ -303,7 +339,8 @@ class GLViewport(QOpenGLWidget):
         direction = (int(pressed(KEY.Key_D)) - int(pressed(KEY.Key_A))) * right
         direction += (int(pressed(KEY.Key_S)) - int(pressed(KEY.Key_W))) * back
         direction += np.array([0, int(pressed(KEY.Key_E)) - int(pressed(KEY.Key_Q)), 0])
-        self.camera.target += unit(direction) * (.26 if pressed(KEY.Key_Shift) else .10)
+        step = max(.10, self.camera.distance * .012)  # fly speed scales with zoom level
+        self.camera.target += unit(direction) * step * (2.6 if pressed(KEY.Key_Shift) else 1.)
         self.update()
 
     def frame(self, selected: bool = True) -> None:

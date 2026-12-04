@@ -20,6 +20,7 @@ class Camera:
     yaw: float = 32.
     pitch: float = 32.
     distance: float = 21.
+    far: float = 10000.   # raised to fit the open stage (Viewport.refresh)
 
     @property
     def basis(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -38,7 +39,8 @@ class Camera:
         view[:3, :3] = (right, up, back)
         view[:3, 3] = -view[:3, :3] @ self.eye
         f = 1 / tan(radians(FOV / 2))
-        near, far = .03, 10000.
+        # near scales with distance so depth precision holds from pin scale to whole-stage views
+        near, far = float(np.clip(self.distance * .002, .01, 2.)), max(self.far, self.distance * 4)
         perspective = np.array([
             [f / aspect, 0, 0, 0], [0, f, 0, 0],
             [0, 0, (far + near) / (near - far), 2 * far * near / (near - far)],

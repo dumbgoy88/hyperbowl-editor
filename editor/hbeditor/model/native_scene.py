@@ -61,3 +61,19 @@ def validate(text: str, directory: Path | None) -> tuple[Diagnostic, ...] | None
             common = common_script(path, info.st_mtime_ns, info.st_size)
     return tuple(Diagnostic(issue.line, issue.message, issue.severity)
                  for issue in scene.validate(parsed, common=common))
+
+
+class PackSources:
+    """scene -> level pack parsed with a shared common.dat (prefab sources). Cached per instance."""
+
+    def __init__(self, data_dir: Path | None, common) -> None:
+        self.data_dir, self.common, self.packs = data_dir, common, {}
+
+    def __call__(self, scene: int):
+        if scene not in self.packs:
+            from hbtools import dat
+            path = find_file(self.data_dir, f"level{scene}.dat") if self.data_dir else None
+            if path is None:
+                raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
+            self.packs[scene] = dat.read_dat(path, common=self.common)
+        return self.packs[scene]

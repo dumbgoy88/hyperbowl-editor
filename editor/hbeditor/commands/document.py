@@ -9,7 +9,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from ..model.backend import BACKENDS, Project
 from ..model.demo import entity_line
 from ..model.meshes import Instance, Vec3, instances
-from ..model.native_nodes import NodeCopy, NodeEdit, NodePrimitive
+from ..model.native_nodes import NodeCopy, NodeEdit, NodePrefab, NodePrimitive
 from ..model.schema import Field, Value
 from ..model.stage import Record, Stage
 
@@ -151,22 +151,128 @@ class Document(QObject):
         project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
         self.change(project, "Duplicate", new_keys)
 
+    def unique_name(self, stem: str) -> str:
+        names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
+        stem = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in stem)[:40] or "prefab"
+        n = 1
+        while f"{stem}{n}" in names:
+            n += 1
+        return f"{stem}{n}"
+
+    def add_entries(self, entries, label: str) -> list[str]:
+        """Append added-node entries (primitives, prefabs), select them, return their node keys in order."""
+        if not entries or not hasattr(self.provider, "set_node_copies"):
+            return []
+        project = replace(self.project, node_copies=self.project.node_copies + tuple(entries))
+        before = set(self.node_items())
+        try:
+            self.provider.set_node_copies(project.node_copies, self.stage)
+            after = self._items_for(project)
+        finally:
+            self.provider.set_node_copies(self.project.node_copies, self.stage)
+        new_keys = [k for k in after if k not in before]
+        new_keys.sort(key=lambda k: [int(x) if x.isdigit() else x for x in after[k].path.split("/")])
+        self.change(project, label, set(new_keys))
+        return new_keys
+
     def add_primitive(self, kind: str, position, size=(2., 2., 2.), material: str = "") -> str | None:
         """Add a generated shape to the stage's level and select it. Returns its node key."""
-        if not hasattr(self.provider, "set_node_copies"):
-            return None
-        names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
-        n = 1
-        while f"{kind}{n}" in names:
-            n += 1
-        entry = NodePrimitive(f"{kind}{n}", kind, tuple(map(float, size)), tuple(map(float, position)), material)
-        project = replace(self.project, node_copies=self.project.node_copies + (entry,))
+        entry = NodePrimitive(self.unique_name(kind), kind, tuple(map(float, size)), tuple(map(float, position)),
+                              material)
+        return next(iter(self.add_entries([entry], f"Add {kind}")), None)
+
+    def add_prefab(self, scene: int, source: str, position, stem: str = "") -> str | None:
+        """Place a model from any game pack (0 = common.dat) with its base at `position`. Returns its key."""
+        name = self.unique_name(stem or source.rsplit("/", 1)[-1])
+        entry = NodePrefab(name, int(scene), source, tuple(map(float, position)))
+        return next(iter(self.add_entries([entry], f"Place {stem or name}")), None)
+
+    # Removing original geometry -------------------------------------------------------------
+    def removable(self, key: str) -> bool:
+        item = self.node_items().get(key)
+        return bool(item) and item.path not in self.copy_paths()
+
+    def remove_geometry(self, keys) -> int:
+        """Hide original level nodes in-game (their meshes are dropped on export, names stay)."""
+        items = self.node_items()
+        paths = {items[k].path for k in keys if k in items and self.removable(k)}
+        paths -= set(self.project.removed_nodes)
+        if not paths:
+            return 0
+        removed = tuple(sorted({*self.project.removed_nodes, *paths}))
+        self.change(replace(self.project, removed_nodes=removed), "Remove geometry", set())
+        return len(paths)
+
+    def restore_geometry(self, keys=None) -> int:
+        items = self.node_items()
+        paths = set(self.project.removed_nodes) if keys is None else {items[k].path for k in keys if k in items}
+        kept = tuple(p for p in self.project.removed_nodes if p not in paths)
+        if kept == self.project.removed_nodes:
+            return 0
+        count = len(self.project.removed_nodes) - len(kept)
+        self.change(replace(self.project, removed_nodes=kept), "Restore geometry")
+        return count
+
+    def is_removed(self, key: str) -> bool:
+        item = self.node_items().get(key)
+        return bool(item) and item.path in self.project.removed_nodes
+
+    # Transform helpers ------------------------------------------------------------------------
+    def node_pose(self, key: str):
+        item = self.node_items()[key]
+        edit = next((e for e in self.project.node_edits if e.path == item.path), None)
+        return edit or NodeEdit(item.path, item.pivot)
+
+    def reset_transform(self, keys) -> None:
+        items = self.node_items()
+        edits = {items[k].path: NodeEdit(items[k].path, items[k].pivot) for k in keys if k in items}
+        if edits:
+            self.set_node_edits(edits, "Reset transform")
+
+    def move_nodes(self, offsets: dict, label: str) -> None:
+        """key -> (dx, dy, dz) added to each node's current position."""
+        edits = {}
+        for key, delta in offsets.items():
+            pose = self.node_pose(key)
+            edits[pose.path] = replace(pose, position=tuple(float(p + d) for p, d in zip(pose.position, delta)))
+        if edits:
+            self.set_node_edits(edits, label)
+
+    def duplicate_array(self, count: int, offset, rotation=(0., 0., 0.)) -> list[str]:
+        """Copy each selected node `count` times, the i-th copy moved by i*offset and turned by i*rotation."""
+        nodes = self.selected_nodes()
+        if not nodes or count < 1:
+            return []
+        copies = list(self.project.node_copies)
+        names = {item.label for item in self.node_items().values()} | {c.name for c in copies}
+        plan = []
+        for key, item in nodes.items():
+            n = 1
+            for i in range(1, count + 1):
+                while f"{item.label}_copy{n}" in names:
+                    n += 1
+                name = f"{item.label}_copy{n}"
+                names.add(name)
+                copies.append(NodeCopy(item.path, name))
+                plan.append((name, self.node_pose(key), i))
+        project = replace(self.project, node_copies=tuple(copies))
         before = set(self.node_items())
-        self.provider.set_node_copies(project.node_copies, self.stage)
-        new_keys = set(self._items_for(project)) - before
-        self.provider.set_node_copies(self.project.node_copies, self.stage)
-        self.change(project, f"Add {kind}", new_keys)
-        return next(iter(new_keys), None)
+        try:
+            self.provider.set_node_copies(project.node_copies, self.stage)
+            after = self._items_for(project)
+        finally:
+            self.provider.set_node_copies(self.project.node_copies, self.stage)
+        by_name = {v.label: (k, v) for k, v in after.items() if k not in before}
+        edits = {e.path: e for e in self.project.node_edits}
+        for name, pose, i in plan:
+            key, item = by_name[name]
+            position = tuple(float(p + i * o) for p, o in zip(pose.position, offset))
+            turn = tuple(float(r + i * d) for r, d in zip(pose.rotation, rotation))
+            edits[item.path] = NodeEdit(item.path, position, turn, pose.scale)
+        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
+        keys = [by_name[name][0] for name, _, _ in plan]
+        self.change(project, f"Array ×{count}", set(keys))
+        return keys
 
     def primitive_for(self, key: str) -> NodePrimitive | None:
         item = self.node_items().get(key)
@@ -185,7 +291,10 @@ class Document(QObject):
         self.change(replace(self.project, node_copies=copies), f"Edit {entry.name}")
 
     def delete_nodes(self) -> bool:
-        """Delete selected duplicated nodes. Original level nodes are never deleted. Returns True if handled."""
+        """Delete selected added nodes; selected original nodes get their geometry removed instead.
+
+        Originals are never deleted from the pack (scripts refer to them by name). Returns True if handled.
+        """
         from ..model.native_nodes import remap_after_delete
         nodes = self.selected_nodes()
         if not nodes:
@@ -193,8 +302,10 @@ class Document(QObject):
         copy_paths = self.copy_paths()
         targets = sorted((i.path for i in nodes.values() if i.path in copy_paths),
                          key=lambda p: [int(x) if x.isdigit() else x for x in p.split("/")], reverse=True)
+        originals = [k for k, i in nodes.items() if i.path not in copy_paths]
         if not targets:
-            return True  # selection is original geometry: nothing to delete
+            self.remove_geometry(originals)  # originals keep their names for the scripts
+            return True
         project = self.project
         added = {path: twin.name for _, twin, path in getattr(self.provider, "_added_copies", [])}
         for path in targets:  # deepest/highest index first keeps earlier paths valid
@@ -214,8 +325,9 @@ class Document(QObject):
                       for c in copies if not isinstance(c, NodeCopy) or remap(c.source) is not None]
             edits = [replace(e, path=remap(e.path)) for e in project.node_edits if remap(e.path) is not None]
             expanded = [remap(p) for p in project.expanded_nodes if remap(p) is not None]
+            removed = [remap(p) for p in project.removed_nodes if remap(p) is not None]
             project = replace(project, node_copies=tuple(copies), node_edits=tuple(edits),
-                              expanded_nodes=tuple(expanded))
+                              expanded_nodes=tuple(expanded), removed_nodes=tuple(removed))
         self.change(project, "Delete copies", set())
         return True
 
@@ -232,7 +344,8 @@ class Document(QObject):
     def can_expand(self, key: str) -> bool:
         item = self.node_items().get(key)
         edited = {edit.path for edit in self.project.node_edits}
-        return bool(item) and item.path not in edited and self.provider.node_has_children(key)
+        return (bool(item) and item.path not in edited and item.path not in self.project.removed_nodes
+                and self.provider.node_has_children(key))
 
     def expand_node(self, key: str) -> None:
         """Show a node as its children. Refused for an edited node (edits must stay on disjoint subtrees)."""
@@ -282,8 +395,11 @@ class Document(QObject):
         roots = self.provider.node_roots()
         kept = tuple(item for item in base if item.model.casefold() not in roots)
         edits = {edit.path: edit for edit in self.project.node_edits}
+        removed = set(self.project.removed_nodes)
         added = []
         for key, item in nodes.items():
+            if item.path in removed:
+                continue
             edit = edits.get(item.path)
             pose = (edit.position, edit.rotation, edit.scale) if edit else (item.pivot, (0., 0., 0.), (1., 1., 1.))
             added.append(Instance(key, key, *pose, transformable=True))

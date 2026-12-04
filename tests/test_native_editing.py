@@ -191,7 +191,8 @@ def test_duplicate_move_delete_and_export(document, tmp_path):
     document.select({towers})
     assert document.delete_nodes() and towers in document.node_items(), "originals are never deleted"
     assert towers_item.label == "towers_front"
-    for _ in range(4):
+    assert document.project.removed_nodes == (towers_item.path,), "only their geometry is removed"
+    for _ in range(5):
         document.undo.undo()
     assert document.project.node_copies == ()
 

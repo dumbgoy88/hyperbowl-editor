@@ -214,10 +214,102 @@ def primitive_node(pack, entry: NodePrimitive, roots):
     return root, object_node(find_template(pack), entry.name, mesh, matrix)
 
 
-def apply_copies(pack, copies, roots=()) -> list[tuple[object, object, str]]:
-    """Append added nodes (copies and primitives) in order. Returns (parent, node, new path) for undo."""
+@dataclass(frozen=True)
+class NodePrefab:
+    """A model taken from any game pack (another stage's levelN.dat, or common.dat), placed in this stage.
+
+    The source subtree is deep-copied with its meshes, materials and textures (common.dat resources stay
+    shared). `position` is where the bottom centre of the model's bounds lands, in world space.
+    """
+    name: str
+    scene: int                     # 0 = common.dat, 1-6 = levelN.dat
+    source: str                    # node path in that pack ("<root>" or "<root>/<i>/...")
+    position: Vec3 = (0., 0., 0.)
+    root: str = ""                 # level root to attach to ("" = first loaded root)
+
+
+def world_matrix(pack, path: str) -> np.ndarray:
+    root_name, *indices = path.split("/")
+    node = next(r for r in pack.roots if r.name == root_name)
+    world = np.asarray(node.matrix, np.float64)
+    for index in indices:
+        node = node.children[int(index)]
+        world = world @ np.asarray(node.matrix, np.float64)
+    return world
+
+
+def base_point(node, world: np.ndarray) -> np.ndarray:
+    """Bottom centre of a subtree's world bounds (its origin when it has no geometry)."""
+    bounds = subtree_bounds(node, world)
+    if bounds is None:
+        return np.asarray(world[:3, 3], np.float64)
+    lo, hi = bounds
+    return np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
+
+
+def target_root(pack, entry, roots):
+    wanted = (entry.root or (roots[0] if roots else "")).casefold()
+    root = next((r for r in pack.roots if r.name.casefold() == wanted), None)
+    if root is None:
+        raise KeyError(f"No loaded level root {entry.root!r} for {entry.name}")
+    return root
+
+
+def prefab_node(pack, entry: NodePrefab, roots, source, memo: dict):
+    """(target root, new node) for a prefab. `source` is the pack holding entry.source."""
+    import copy
+
+    node = find(source, entry.source)
+    if node is None:
+        raise KeyError(f"Prefab source {entry.source!r} is missing from pack {entry.scene}")
+    root = target_root(pack, entry, list(roots))
+    world = world_matrix(source, entry.source)
+    twin = clone_node(node)
+    if source is not pack and source is not pack.common:
+        # Foreign resources are copied once per source pack (memo), so repeated prefabs share them.
+        # common.dat resources map to themselves: both packs were parsed with the same common Pack.
+        if not memo and pack.common is not None:
+            memo.update((id(r), r) for r in pack.common.resources.values())
+        for current in twin.walk():
+            if current.mesh is not None:
+                current.mesh = copy.deepcopy(current.mesh, memo)
+            if current.animation is not None:
+                current.animation = copy.deepcopy(current.animation, memo)
+            if current.playback is not None and current.playback.track is not None:
+                current.playback = copy.copy(current.playback)
+                current.playback.track = copy.deepcopy(current.playback.track, memo)
+    twin.name = entry.name
+    taken = {n.name.casefold() for n in pack.walk()}
+    for child in twin.walk():
+        if child is not twin and child.name.casefold() in taken:
+            child.name = f"{entry.name}_{child.name}"[:60]
+    shift = np.identity(4)
+    shift[:3, 3] = np.asarray(entry.position, np.float64) - base_point(node, world)
+    local = np.linalg.inv(np.asarray(root.matrix, np.float64)) @ shift @ world
+    twin.matrices = np.array(twin.matrices)
+    twin.matrices[0] = local.astype(twin.matrices.dtype)
+    return root, twin
+
+
+def apply_copies(pack, copies, roots=(), sources=None) -> list[tuple[object, object, str]]:
+    """Append added nodes (copies, primitives, prefabs) in order. Returns (parent, node, new path) for undo.
+
+    `sources(scene)` returns the pack for a prefab's source scene (parsed with this pack's common).
+    """
     added = []
+    memos: dict[int, dict] = {}
     for entry in copies:
+        if isinstance(entry, NodePrefab):
+            if entry.scene == 0:
+                source = pack.common
+            elif sources is None:
+                raise KeyError(f"No pack source for prefab {entry.name!r}")
+            else:
+                source = sources(entry.scene)
+            root, node = prefab_node(pack, entry, roots, source, memos.setdefault(entry.scene, {}))
+            root.children.append(node)
+            added.append((root, node, f"{root.name}/{len(root.children) - 1}"))
+            continue
         if isinstance(entry, NodePrimitive):
             root, node = primitive_node(pack, entry, list(roots))
             root.children.append(node)
@@ -252,3 +344,24 @@ def remap_after_delete(path: str, deleted: str) -> str | None:
     if not head.isdigit() or int(head) <= int(index):
         return path
     return prefix + str(int(head) - 1) + ("/" + rest if rest else "")
+
+
+# --- Removed geometry (original nodes keep their names, so scripts still find them) -------------------
+
+def remove_geometry(pack, paths) -> list[tuple[object, object]]:
+    """Strip meshes from the subtrees at `paths`. Returns (node, mesh) pairs so callers can put them back."""
+    stripped = []
+    for path in paths:
+        node = find(pack, path)
+        if node is None:
+            raise KeyError(f"Unknown node {path!r}")
+        for current in node.walk():
+            if current.mesh is not None:
+                stripped.append((current, current.mesh))
+                current.mesh = None
+    return stripped
+
+
+def restore_geometry(stripped) -> None:
+    for node, mesh in reversed(stripped):
+        node.mesh = mesh

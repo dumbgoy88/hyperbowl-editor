@@ -32,6 +32,8 @@ class Project:
     texture_edits: tuple[TextureEdit, ...] = ()
     # Duplicated level nodes, applied in order before node edits (see native_nodes.NodeCopy).
     node_copies: tuple[NodeCopy, ...] = ()
+    # Original level nodes whose geometry is removed in-game (names stay for the scripts).
+    removed_nodes: tuple[str, ...] = ()
 
 
 class ProjectBackend(Protocol):
@@ -119,7 +121,7 @@ class NativeBackend:
         if not project.script_name:
             raise ValueError("Open a native stage before exporting its encoded script")
         files = {project.script_name: native_scene.encode(project.stage.text)}
-        if project.node_edits or project.texture_edits or project.node_copies:
+        if project.node_edits or project.texture_edits or project.node_copies or project.removed_nodes:
             files.update(export_level(project))
         return files
 
@@ -136,9 +138,12 @@ def export_level(project: Project) -> dict[str, bytes]:
     if level is None:
         raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
     pack = dat.read_dat(level, common=common)
-    from .native_nodes import apply_copies
-    apply_copies(pack, project.node_copies, applicable_roots(project.stage))
+    from .native_nodes import apply_copies, remove_geometry
+    sources = native_scene.PackSources(project.data_dir, pack.common)
+    sources.packs[scene] = pack  # same-stage prefabs share this stream's resources
+    apply_copies(pack, project.node_copies, applicable_roots(project.stage), sources)
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
+    remove_geometry(pack, project.removed_nodes)  # after edits: pivots come from the full geometry
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)
     return {level.name: pack.to_bytes()}

@@ -30,11 +30,11 @@ def open_pack(directory: Path | None, scene_index: int) -> MeshProvider:
         pack = dat.read_dat(level, common=common)
     except (dat.DatError, OSError) as error:
         return EmptyMeshes(str(error))
-    return NativeMeshes(pack, _triangulate, directory)
+    return NativeMeshes(pack, _triangulate, directory, scene_index)
 
 
 class NativeMeshes:
-    def __init__(self, pack, triangulate, directory: Path | None = None) -> None:
+    def __init__(self, pack, triangulate, directory: Path | None = None, scene: int = 0) -> None:
         self.pack = pack
         self.directory = directory
         self.placed: dict[str, str] = {}  # node name (casefolded) -> model root placed there by the scripts
@@ -49,6 +49,11 @@ class NativeMeshes:
         self.texture_edits: tuple = ()
         self.node_copies: tuple = ()
         self._added_copies: list = []
+        self.removed_nodes: tuple = ()
+        from .native_scene import PackSources
+        self.sources = PackSources(directory, pack.common)
+        if scene:
+            self.sources.packs[scene] = pack
         self.material = lru_cache(maxsize=None)(self.surface)
 
     def surface(self, material):
@@ -72,7 +77,7 @@ class NativeMeshes:
         remove_copies(self._added_copies)
         if stage is not None:
             self._stage_roots = tuple(applicable_roots(stage))
-        self._added_copies = apply_copies(self.pack, copies, getattr(self, "_stage_roots", ()))
+        self._added_copies = apply_copies(self.pack, copies, getattr(self, "_stage_roots", ()), self.sources)
         if hasattr(self, "_owned"):
             del self._owned  # primitives add no materials, but keep the cache honest
         self.node_copies = copies

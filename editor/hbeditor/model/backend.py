@@ -137,7 +137,7 @@ def export_level(project: Project) -> dict[str, bytes]:
         raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
     pack = dat.read_dat(level, common=common)
     from .native_nodes import apply_copies
-    apply_copies(pack, project.node_copies)
+    apply_copies(pack, project.node_copies, applicable_roots(project.stage))
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)

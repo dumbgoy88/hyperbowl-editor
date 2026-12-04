@@ -7,7 +7,7 @@ import tempfile
 from typing import Any
 
 from ..model.backend import BACKENDS, Project
-from ..model.native_nodes import NodeCopy, NodeEdit
+from ..model.native_nodes import NodeCopy, NodeEdit, NodePrimitive
 from ..model.native_textures import TextureEdit
 from ..model.stage import Stage
 
@@ -37,7 +37,12 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
             for e in project.node_edits
         ],
         "expanded_nodes": list(project.expanded_nodes),
-        "node_copies": [{"source": c.source, "name": c.name} for c in project.node_copies],
+        "node_copies": [
+            {"source": c.source, "name": c.name} if isinstance(c, NodeCopy) else
+            {"primitive": c.kind, "name": c.name, "size": c.size, "position": c.position,
+             "material": c.material, "root": c.root}
+            for c in project.node_copies
+        ],
         "texture_edits": [
             {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
         ],
@@ -75,7 +80,12 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid texture edits in project: {error}") from error
     try:
-        copies = tuple(NodeCopy(str(c["source"]), str(c["name"])) for c in payload.get("node_copies", []))
+        copies = tuple(
+            NodePrimitive(str(c["name"]), str(c["primitive"]), tuple(float(v) for v in c["size"])[:3],
+                          tuple(float(v) for v in c["position"])[:3], str(c.get("material", "")),
+                          str(c.get("root", "")))
+            if "primitive" in c else NodeCopy(str(c["source"]), str(c["name"]))
+            for c in payload.get("node_copies", []))
     except (KeyError, TypeError) as error:
         raise ValueError(f"Invalid node copies in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,

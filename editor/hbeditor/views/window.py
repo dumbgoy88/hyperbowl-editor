@@ -138,6 +138,10 @@ class MainWindow(QMainWindow):
         edit.addAction(self.action("Delete Selection", self.delete, "Delete"))
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
 
+        add = self.menuBar().addMenu("&Add")
+        for kind, label, keys in (("box", "Box", "Ctrl+Shift+B"), ("ramp", "Ramp", "Ctrl+Shift+R"),
+                                  ("plane", "Plane", "Ctrl+Shift+P"), ("cylinder", "Cylinder", "Ctrl+Shift+Y")):
+            add.addAction(self.action(label, lambda _=False, k=kind: self.add_primitive(k), keys))
         view = self.menuBar().addMenu("&View")
         frame = self.action("Frame Selection", lambda: self.viewport.gl.frame())
         view.addAction(frame)
@@ -212,6 +216,17 @@ class MainWindow(QMainWindow):
             self.document.duplicate_nodes()
             return
         self.document.paste(self.document.copy(), "Duplicate selection")
+
+    def add_primitive(self, kind: str) -> None:
+        """Add a shape at the camera's focus point, resting on the ground plane (y = 0)."""
+        if self.document.project.backend != "native":
+            self.note("Open a game stage (File > Open Game Stage) to add shapes.")
+            return
+        x, _, z = (float(v) for v in self.viewport.gl.camera.target)
+        size = (4., .1, 4.) if kind == "plane" else (2., 2., 2.)
+        key = self.document.add_primitive(kind, (x, size[1] / 2, z), size)
+        self.note(f"Added {kind}. Move it with the gizmo; size and material are in Properties." if key
+                  else "This stage has no editable level root.")
 
     def delete(self) -> None:
         if not self.document.delete_nodes():  # level nodes: only duplicates can be deleted

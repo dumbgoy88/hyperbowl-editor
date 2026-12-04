@@ -280,8 +280,53 @@ class Inspector(QScrollArea):
                 collapse.clicked.connect(lambda: self.document.collapse_node(key))
                 layout.addWidget(collapse)
         if len(nodes) == 1:
+            self.primitive_section(layout, next(iter(nodes)))
             self.texture_section(layout, next(iter(nodes)))
         layout.addStretch()
+
+    def primitive_section(self, layout: QVBoxLayout, key: str) -> None:
+        """Shape, size (world units) and material of an editor-made primitive."""
+        entry = self.document.primitive_for(key)
+        if entry is None:
+            return
+        from hbtools.build import PRIMITIVES
+        heading = QLabel("Shape")
+        heading.setObjectName("propertyTitle")
+        layout.addWidget(heading)
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        layout.addLayout(form)
+        kind = QComboBox()
+        kind.addItems(list(PRIMITIVES))
+        kind.setCurrentText(entry.kind)
+        kind.textActivated.connect(lambda text: self.document.set_primitive(key, kind=text))
+        form.addRow("Kind", kind)
+        row = QWidget()
+        box = QHBoxLayout(row)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(3)
+        for axis in range(3):
+            spin = self.decimal(entry.size[axis])
+            spin.setRange(.01, 10000)
+            spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+            spin.setPrefix(f"{'XYZ'[axis]} ")
+
+            def resize(spin=spin, axis=axis, initial=spin.value()) -> None:
+                if spin.value() != initial:
+                    size = list(entry.size)
+                    size[axis] = spin.value()
+                    self.document.set_primitive(key, size=tuple(size))
+
+            spin.editingFinished.connect(resize)
+            box.addWidget(spin)
+        form.addRow("Size (world units)", row)
+        owned = getattr(self.document.provider, "owned_materials", lambda: {})()
+        material = QComboBox()
+        material.addItems(sorted(owned, key=str.casefold))
+        current = entry.material or (next(iter(owned)) if owned else "")
+        material.setCurrentText(current)
+        material.textActivated.connect(lambda text: self.document.set_primitive(key, material=text))
+        form.addRow("Material", material)
 
     def texture_section(self, layout: QVBoxLayout, key: str) -> None:
         """Thumbnails of this node's level-owned textures with Replace/Revert."""

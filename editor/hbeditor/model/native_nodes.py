@@ -184,10 +184,45 @@ def parent_of(pack, path: str):
     return find(pack, "/".join([root_name, *indices[:-1]]))
 
 
-def apply_copies(pack, copies) -> list[tuple[object, object, str]]:
-    """Append copies in order. Returns (parent, clone, new path) so the caller can undo them."""
+@dataclass(frozen=True)
+class NodePrimitive:
+    """A generated shape (hbtools.build.PRIMITIVES) appended to a loaded level root. Verified in-game: test 7."""
+    name: str
+    kind: str                      # box | ramp | plane | cylinder
+    size: Vec3 = (2., 2., 2.)
+    position: Vec3 = (0., 1., 0.)  # node origin = shape centre
+    material: str = ""             # level-owned material name ("" = first available)
+    root: str = ""                 # level root to attach to ("" = first loaded root)
+
+
+def primitive_node(pack, entry: NodePrimitive, roots):
+    from hbtools.build import PRIMITIVES, build_mesh, find_template, object_node
+    from .native_textures import level_materials
+
+    if entry.kind not in PRIMITIVES:
+        raise KeyError(f"Unknown primitive {entry.kind!r}")
+    wanted = (entry.root or (roots[0] if roots else "")).casefold()
+    root = next((r for r in pack.roots if r.name.casefold() == wanted), None)
+    if root is None:
+        raise KeyError(f"No loaded level root {entry.root!r} for {entry.name}")
+    materials = level_materials(pack)
+    material = materials.get(entry.material) or next(iter(materials.values()), None)
+    positions, faces, uvs = PRIMITIVES[entry.kind](entry.size, (0., 0., 0.))
+    mesh = build_mesh(entry.name, positions, faces, corner_uvs=uvs, materials=[material] * len(faces))
+    matrix = np.identity(4, dtype="<f4")
+    matrix[:3, 3] = entry.position
+    return root, object_node(find_template(pack), entry.name, mesh, matrix)
+
+
+def apply_copies(pack, copies, roots=()) -> list[tuple[object, object, str]]:
+    """Append added nodes (copies and primitives) in order. Returns (parent, node, new path) for undo."""
     added = []
     for entry in copies:
+        if isinstance(entry, NodePrimitive):
+            root, node = primitive_node(pack, entry, list(roots))
+            root.children.append(node)
+            added.append((root, node, f"{root.name}/{len(root.children) - 1}"))
+            continue
         source = find(pack, entry.source)
         parent = parent_of(pack, entry.source)
         if source is None or parent is None:

@@ -241,3 +241,33 @@ def test_reopening_after_install_builds_from_originals(qtbot, data_dir, tmp_path
         assert (data_dir / "level1.dat").read_bytes() == (DATA / "level1.dat").read_bytes()
     finally:
         pristine.BACKUP_ROOTS.remove(backups)
+
+
+def test_primitives_add_resize_duplicate_delete_save_export(document, tmp_path):
+    key = document.add_primitive("ramp", (0., .5, 0.), (2., 1., 4.), "a_clay_tone_v1v1")
+    assert document.selection == {key}
+    item = document.node_items()[key]
+    assert item.label == "ramp1" and np.allclose(item.pivot, (0, .5, 0), atol=1e-4)
+    document.set_primitive(key, size=(3., 1., 6.))
+    assert document.primitive_for(key).size == (3., 1., 6.)
+    document.select({key})
+    document.duplicate_nodes()
+    (copy_key,) = document.selection
+
+    files = BACKENDS["native"].export(document.project)
+    from hbtools.dat import parse_dat, read_dat
+    pack = parse_dat(files["level1.dat"], common=read_dat(document.project.data_dir / "common.dat"))
+    ramps = [n for n in pack.walk() if n.name.startswith("ramp1")]
+    assert len(ramps) == 2 and ramps[0].mesh is ramps[1].mesh, "copy shares the primitive's mesh"
+    np.testing.assert_allclose(ramps[0].mesh.bounds, [[-1.5, -.5, -3], [1.5, .5, 3]], atol=1e-5)
+
+    path = tmp_path / "p.hbproj"
+    save_project(path, document.project, {})
+    assert load_project(path)[0].node_copies == document.project.node_copies
+
+    document.select({key})
+    assert document.delete_nodes()
+    assert not any(v.label.startswith("ramp1") for v in document.node_items().values()), \
+        "deleting a primitive removes its copies too"
+    document.undo.undo()
+    assert sum(v.label.startswith("ramp1") for v in document.node_items().values()) == 2

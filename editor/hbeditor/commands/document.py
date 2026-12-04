@@ -9,7 +9,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from ..model.backend import BACKENDS, Project
 from ..model.demo import entity_line
 from ..model.meshes import Instance, Vec3, instances
-from ..model.native_nodes import NodeEdit
+from ..model.native_nodes import NodeCopy, NodeEdit, NodePrimitive
 from ..model.schema import Field, Value
 from ..model.stage import Record, Stage
 
@@ -107,7 +107,7 @@ class Document(QObject):
     def sync_textures(self) -> None:
         """Push project-level pack changes (copies, textures) into the mesh provider."""
         copies = getattr(self.provider, "set_node_copies", None)
-        dropped = bool(copies and copies(self.project.node_copies))
+        dropped = bool(copies and copies(self.project.node_copies, self.stage))
         setter = getattr(self.provider, "set_texture_edits", None)
         dropped |= bool(setter and setter(self.project.texture_edits))
         if dropped:
@@ -138,7 +138,7 @@ class Document(QObject):
             copies.append(NodeCopy(item.path, f"{item.label}_copy{n}"))
         project = replace(self.project, node_copies=tuple(copies))
         before = set(self.node_items())
-        self.provider.set_node_copies(project.node_copies)  # preview, to learn the copies' paths
+        self.provider.set_node_copies(project.node_copies, self.stage)  # preview, to learn the copies' paths
         after = self._items_for(project)
         new_keys = set(after) - before
         # copies start at the source's pose so they appear exactly on top of it
@@ -147,9 +147,42 @@ class Document(QObject):
             if source.source in edits:
                 e = edits[source.source]
                 edits[after[key].path] = NodeEdit(after[key].path, e.position, e.rotation, e.scale)
-        self.provider.set_node_copies(self.project.node_copies)  # back; change() re-syncs via apply()
+        self.provider.set_node_copies(self.project.node_copies, self.stage)  # back; change() re-syncs
         project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
         self.change(project, "Duplicate", new_keys)
+
+    def add_primitive(self, kind: str, position, size=(2., 2., 2.), material: str = "") -> str | None:
+        """Add a generated shape to the stage's level and select it. Returns its node key."""
+        if not hasattr(self.provider, "set_node_copies"):
+            return None
+        names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
+        n = 1
+        while f"{kind}{n}" in names:
+            n += 1
+        entry = NodePrimitive(f"{kind}{n}", kind, tuple(map(float, size)), tuple(map(float, position)), material)
+        project = replace(self.project, node_copies=self.project.node_copies + (entry,))
+        before = set(self.node_items())
+        self.provider.set_node_copies(project.node_copies, self.stage)
+        new_keys = set(self._items_for(project)) - before
+        self.provider.set_node_copies(self.project.node_copies, self.stage)
+        self.change(project, f"Add {kind}", new_keys)
+        return next(iter(new_keys), None)
+
+    def primitive_for(self, key: str) -> NodePrimitive | None:
+        item = self.node_items().get(key)
+        if item is None:
+            return None
+        return next((c for c in self.project.node_copies
+                     if isinstance(c, NodePrimitive) and c.name == item.label), None)
+
+    def set_primitive(self, key: str, **changes) -> None:
+        """Change a primitive's kind/size/material (its node keeps its path and any move/rotate edit)."""
+        entry = self.primitive_for(key)
+        if entry is None:
+            return
+        updated = replace(entry, **changes)
+        copies = tuple(updated if c is entry else c for c in self.project.node_copies)
+        self.change(replace(self.project, node_copies=copies), f"Edit {entry.name}")
 
     def delete_nodes(self) -> bool:
         """Delete selected duplicated nodes. Original level nodes are never deleted. Returns True if handled."""
@@ -167,12 +200,18 @@ class Document(QObject):
         for path in targets:  # deepest/highest index first keeps earlier paths valid
             name = added.get(path)
             gone = next(c for c in project.node_copies if c.name == name)
-            # copies of the deleted copy are rebased onto its source (identical content, sub-paths kept)
-            copies = [replace(c, source=gone.source + c.source[len(path):])
-                      if c.source == path or c.source.startswith(path + "/") else c
-                      for c in project.node_copies if c.name != name]
+            inside = lambda c, path=path: isinstance(c, NodeCopy) and (  # noqa: E731
+                c.source == path or c.source.startswith(path + "/"))
+            if isinstance(gone, NodeCopy):
+                # copies of the deleted copy are rebased onto its source (identical content, sub-paths kept)
+                copies = [replace(c, source=gone.source + c.source[len(path):]) if inside(c) else c
+                          for c in project.node_copies if c.name != name]
+            else:
+                # a deleted primitive takes its own copies with it
+                copies = [c for c in project.node_copies if c.name != name and not inside(c)]
             remap = lambda p, path=path: remap_after_delete(p, path)  # noqa: E731
-            copies = [replace(c, source=remap(c.source)) for c in copies if remap(c.source) is not None]
+            copies = [c if not isinstance(c, NodeCopy) else replace(c, source=remap(c.source))
+                      for c in copies if not isinstance(c, NodeCopy) or remap(c.source) is not None]
             edits = [replace(e, path=remap(e.path)) for e in project.node_edits if remap(e.path) is not None]
             expanded = [remap(p) for p in project.expanded_nodes if remap(p) is not None]
             project = replace(project, node_copies=tuple(copies), node_edits=tuple(edits),

@@ -64,13 +64,17 @@ class NativeMeshes:
             self._owned = level_materials(self.pack)
         return self._owned
 
-    def set_node_copies(self, copies: tuple) -> bool:
+    def set_node_copies(self, copies: tuple, stage=None) -> bool:
         """Re-apply duplicated nodes to the in-memory pack. Returns True when caches were dropped."""
         if copies == self.node_copies:
             return False
         from .native_nodes import apply_copies, remove_copies
         remove_copies(self._added_copies)
-        self._added_copies = apply_copies(self.pack, copies)
+        if stage is not None:
+            self._stage_roots = tuple(applicable_roots(stage))
+        self._added_copies = apply_copies(self.pack, copies, getattr(self, "_stage_roots", ()))
+        if hasattr(self, "_owned"):
+            del self._owned  # primitives add no materials, but keep the cache honest
         self.node_copies = copies
         self._nodes_key = None
         for key in [k for k in self.converted if k.startswith(NODE_PREFIX)]:

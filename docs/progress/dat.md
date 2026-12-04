@@ -9,14 +9,14 @@
 - The `0x44FB20` resource holds a signed 16-bit WXYZ quaternion and XYZ translation in each 14-byte record. Playback at `0x44F280` interpolates them. The companion controller is read at `0x4506F0`. The stage script builds collision octrees from nodes.
 - Textures are straight RGBA bytes with raw or 4 KiB-window LZSS storage and one or more mip levels. Texture reader `0x45E9A0`, material reader `0x45E200`, LZSS `0x43AD30`. The decoder successfully opened 619 texture resources and decoded all 163 audio records.
 
+- `docs/format-dat.md` records field offsets and confidence labels, executable addresses, and a comparison of the retail packs. `tests/test_dat_roundtrip.py` checks all seven original byte streams and verifies that edits to the graph and an RGBA image survive serialization.
+
 ## In progress
 
-- Record offsets, runtime fields, loader addresses, confidence labels, and per-pack statistics in `docs/format-dat.md`.
-- Add the requested checked-in acceptance test, including an edit-and-reparse case.
+- Final verification of the Level 1 export and PNG after refining the material mapping.
 
 ## Next
 
-- Run the acceptance test from the documented entry point and verify the output files after final edits.
 - The editor can load with `read_dat(path)`, use `Pack.roots` or `Pack.walk()`, and read `Node.mesh`, `Mesh.positions`, `Mesh.polygons`, and `Node.matrix`. Assigning a new name or matrix and calling `Pack.write(path)` serializes the object graph. The related common pack is loaded automatically from the same folder.
 
 ## Gotchas/dead ends

@@ -30,7 +30,7 @@ _U32 = struct.Struct("<I")
 _U16 = struct.Struct("<H")
 _PLAYBACK = struct.Struct("<fBBfBfiifBf")
 _TRACK_TAIL = struct.Struct("<IfB")
-_LIGHT = struct.Struct("<BI15fB")
+_LIGHT = struct.Struct("<B16fB")
 _MATERIAL_PROPERTIES = struct.Struct("<7fB2f")
 _MATERIAL_TAIL = struct.Struct("<fB3fB")
 
@@ -106,7 +106,6 @@ class Audio:
     def codec(self) -> int:
         return self.payload[0]
 
-
     def pcm(self) -> bytes:
         """Decode the original PCM samples, including the game's μ-law variant."""
         stored = self.payload[1:]
@@ -147,7 +146,6 @@ class Texture:
     image: TextureImage | None
     next_frame: Texture | None
 
-
     def mipmaps(self) -> list[np.ndarray]:
         """Decode the RGBA8888 mip chain. Returned arrays can be edited."""
         if self.image is None:
@@ -186,19 +184,22 @@ class Texture:
         """Store supplied RGBA8888 levels using the game's raw texture codec."""
         if not levels or np.ndim(levels[0]) != 3:
             raise DatError("Supply at least one H×W×4 RGBA level")
-        height, width, _ = levels[0].shape
+        height, width, _ = np.shape(levels[0])
         if not (1 <= width <= 256 and 1 <= height <= 256 and
                 len(levels) <= min(width, height).bit_length()):
             raise DatError("Invalid texture dimensions or mip count")
         payload = bytearray()
+        has_alpha = False
         for level, pixels in enumerate(levels):
             pixels = np.asarray(pixels)
             if pixels.dtype != np.uint8 or pixels.shape != (height >> level, width >> level, 4):
                 raise DatError(f"Invalid RGBA array for mip {level}")
             payload.extend(pixels.tobytes())
+            has_alpha |= bool(np.any(pixels[:, :, 3] != 255))
         # The executable allocates this capacity even for shortened mip chains.
         payload.extend(bytes(width * height * 16 // 3 + 1 - len(payload)))
         self.width, self.height = width, height
+        self.flags = bytes((int(has_alpha), self.flags[1]))
         self.image = TextureImage(1, len(levels), Blob(
             struct.pack("<IIB", len(payload), len(payload), 0), bytes(payload),
         ))
@@ -215,10 +216,26 @@ class Material:
     legacy_fields: tuple[int, int]
     texture: Texture | None
     texture_slots: tuple[TextureSlot | None, TextureSlot | None]
-    properties: tuple[float, ...]
+    properties: tuple[float | int, ...]
     name: str
     colors: np.ndarray
-    extra: tuple[float, ...]
+    extra: tuple[float | int, ...]
+
+    @property
+    def diffuse(self) -> np.ndarray:
+        return self.colors[0]
+
+    @property
+    def emission(self) -> np.ndarray:
+        return self.colors[1]
+
+    @property
+    def specular(self) -> np.ndarray:
+        return self.colors[2]
+
+    @property
+    def shininess(self) -> float:
+        return self.extra[0]
 
 
 @dataclass(eq=False, slots=True)
@@ -251,6 +268,15 @@ class Mesh:
     @property
     def normals(self) -> np.ndarray:
         return self.quantized_normals.quantized(self.normal_count, 3)
+
+    def recompute_bounds(self) -> None:
+        """Update the engine's axis-aligned bounds and origin-based radius."""
+        if len(self.positions):
+            self.bounds = np.stack((self.positions.min(axis=0), self.positions.max(axis=0)))
+            self.radius = float(np.linalg.norm(self.positions, axis=1).max())
+        else:
+            self.bounds = np.zeros((2, 3), dtype="<f4")
+            self.radius = 0.0
 
 
 @dataclass(eq=False, slots=True)
@@ -355,6 +381,8 @@ class Pack:
             writer.u32(record.marker)
             if record.marker == 2:
                 writer.node(record.node)
+            elif record.marker != 0 or record.node is not None:
+                raise DatError(f"Inconsistent load record with marker {record.marker}")
         writer.buffer.extend(bytes(max(0, self.size - len(writer.buffer))))
         return bytes(writer.buffer)
 
@@ -685,6 +713,10 @@ class _Writer:
             if node.mesh is not None:
                 self.ref(node.mesh, self.mesh)
         self.name(node.name)
+        if len(node.flags_before) != 3 or len(node.flags_after) != 5:
+            raise DatError(f"Wrong flag width for node {node.name!r}")
+        if node.children and not node.tag & NodeType.GROUP:
+            raise DatError(f"Only groups can have children: {node.name!r}")
         self.buffer.extend(node.flags_before)
         self.array(node.matrices, "<f4", 4, 4, 4)
         self.u32(node.number)
@@ -757,7 +789,7 @@ def main():
             summary = export_glb(pack, out, object_name=args.object)
             print(f"{out} ({summary.nodes} nodes, {summary.meshes} meshes, "
                   f"{summary.triangles} triangles, {summary.textures} textures)")
-    except (DatError, OSError) as exc:
+    except (ValueError, OSError, struct.error) as exc:
         parser.exit(1, f"{exc}\n")
 
 

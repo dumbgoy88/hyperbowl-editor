@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 import json
+import math
 from pathlib import Path
 import struct
 import zlib
@@ -165,17 +166,19 @@ class _Glb:
         entry = {"name": name, "pbrMetallicRoughness": pbr, "doubleSided": True}
         alpha = "BLEND" if vertex_alpha else "OPAQUE"
         if material is not None:
-            color = np.clip(material.colors[0], 0, 1).tolist()
+            color = np.clip(material.diffuse, 0, 1).tolist()
             pbr["baseColorFactor"] = color
+            pbr["roughnessFactor"] = math.sqrt(2.0 / (max(0.0, material.shininess) + 2.0))
+            emission = np.clip(material.emission[:3], 0, 1)
+            if np.any(emission):
+                entry["emissiveFactor"] = emission.tolist()
             texture = _image_for(material)
             if texture is not None:
                 texture_index, texture_alpha = self.texture(texture, name)
                 pbr["baseColorTexture"] = {"index": texture_index}
                 if alpha == "OPAQUE":
                     alpha = texture_alpha
-                # Textured illuminated overlays often have zero diffuse RGB.
-                if max(color[:3]) <= 0.00001 and np.any(material.colors[1, :3] > 0):
-                    entry["emissiveFactor"] = np.clip(material.colors[1, :3], 0, 1).tolist()
+                if "emissiveFactor" in entry:
                     entry["emissiveTexture"] = {"index": texture_index}
             if color[3] < 1:
                 alpha = "BLEND"
@@ -228,10 +231,11 @@ class _Glb:
                 "attributes": {
                     "POSITION": self.accessor(positions.astype("<f4", copy=False), 5126, bounds=True),
                     "NORMAL": self.accessor(normals.astype("<f4", copy=False), 5126),
-                    "TEXCOORD_0": self.accessor(uvs, 5126),
                 },
                 "indices": self.accessor(index_array, 5123 if short_indices else 5125, indices=True),
             }
+            if material is not None and _image_for(material) is not None:
+                primitive["attributes"]["TEXCOORD_0"] = self.accessor(uvs, 5126)
             if np.any(colors != 255):
                 primitive["attributes"]["COLOR_0"] = self.accessor(colors, 5121, normalized=True)
             material_index = self.material(material, bool(np.any(colors[:, 3] != 255)))

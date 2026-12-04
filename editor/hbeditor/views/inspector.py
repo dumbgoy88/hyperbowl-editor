@@ -271,7 +271,14 @@ class Inspector(QScrollArea):
             texture = image_texture(material)
             label = QLabel(f"{name}{'  •' if edit else ''}\n{texture.width}×{texture.height}")
             label.setTextFormat(Qt.TextFormat.PlainText)
-            row.addWidget(label, 1)
+            label.setWordWrap(True)
+            details = QVBoxLayout()
+            details.setSpacing(3)
+            details.addWidget(label)
+            buttons = QHBoxLayout()
+            buttons.setSpacing(4)
+            details.addLayout(buttons)
+            row.addLayout(details, 1)
             replace_button = QPushButton("Replace…")
 
             def choose(_=False, material_name=name) -> None:
@@ -290,11 +297,12 @@ class Inspector(QScrollArea):
                     self.report_error(f"Could not load {path}: {error}")
 
             replace_button.clicked.connect(choose)
-            row.addWidget(replace_button)
+            buttons.addWidget(replace_button)
             if edit:
                 revert = QPushButton("Revert")
                 revert.clicked.connect(lambda _=False, n=name: self.document.set_texture(n, None, f"Revert {n}"))
-                row.addWidget(revert)
+                buttons.addWidget(revert)
+            buttons.addStretch()
             layout.addLayout(row)
 
     @staticmethod

@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--scene", type=int, default=1)
     parser.add_argument("--select")
     parser.add_argument("--move", type=float, nargs=3)
+    parser.add_argument("--texture", nargs=2, metavar=("MATERIAL", "IMAGE"))
     parser.add_argument("--expand", help="expand this node first, then --select one of its parts")
     parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
     args = parser.parse_args()
@@ -47,6 +48,13 @@ def main():
         if args.move:
             x, y, z = (p + d for p, d in zip(item.pivot, args.move))
             document.set_node_edits({item.path: NodeEdit(item.path, (x, y, z))}, "Move")
+        if args.texture:
+            from io import BytesIO
+
+            from PIL import Image
+            buffer = BytesIO()
+            Image.open(args.texture[1]).convert("RGBA").save(buffer, "PNG")
+            document.set_texture(args.texture[0], buffer.getvalue(), "Replace")
         QTimer.singleShot(800, lambda: window.viewport.gl.frame())
 
     def grab():

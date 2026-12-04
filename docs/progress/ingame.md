@@ -38,3 +38,11 @@ byte-identical, plus `level1.dat`), installed with `io.install.install_files` (a
 In-game: the stage loaded and played normally, and rolls knocked pins down. The rack stood in front of the pin-pit opening
 instead of under the roof, consistent with the 180° turn about its front pivot. The rotation itself can't be confirmed
 from the bowler camera. Capture tip: grab a burst (every 0.35 s) right after `roll`; single grabs are easy to mistime.
+
+## Test 4 (2026-12-03): PASS. Duplicated nodes render AND collide
+`level1.dat` with a deep copy of the `towers_front` group (new Node objects, *shared* Mesh/material resources,
+so the writer emits back-references) appended as a 17th child of the `regalley_castle_v1v1` root, shifted
+x +10.1, z −17 so one tower stands mid-lane. The pack stayed 2,500,000 bytes (it fits in the padding).
+Result: the stage loaded, the extra tower stood on the lane in front of the pins, and the rolled ball stopped
+against its wall. **Adding objects by duplicating nodes works, including collision**, and needs no new stream entries.
+Note: mesh `stored_ref_count` is 2 on every retail mesh regardless of use count, so sharing meshes is safe.

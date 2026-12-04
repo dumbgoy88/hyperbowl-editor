@@ -18,3 +18,12 @@
 | `level<N>.zip` → `level<N>.db` | Encrypted 57-102 MB blobs. **Not in the MSI file table, not installed, not referenced by the exe** | Probably unused |
 
 Scene index → stage: 1 RegAlley, 2 Roman, 3 Forest (Yosemite), 4 Ship, 5 San Francisco, 6 Tokyo.
+
+## Other disc files (checked)
+- `HyperSrc/HyperBowl.exe`: a small launcher stub. `Hyperbowl.W_X` is the CD-Cops-wrapped real game exe. `HYPERBOW.QZ_` is a Delphi CD-Cops helper (references `CD32COPS.DLL`, `HYPERENT_HYPERBOWL040302.CRC`, `Hyperbowl.W_X`). `CDCOPS.DLL` is the DRM. We use Raymonf's unpacked exe, so none of this matters for modding.
+- `HyperSrc/HyperBowl.chm`: the player help file. No technical/modding information. Useful game facts:
+  - Lanes and difficulty: Classic (Beginner), Pins of Rome (Intermediate), Yosemite (Intermediate), High Seas, San Francisco 2099, Tokyo.
+  - 30-second time limit per roll, with a clock in the upper right.
+  - F8 on lane select deletes that lane's high scores. Left/Right arrows change ball sensitivity. ESC pauses.
+  - Attract mode plays animated previews of each lane (the `.rec` files).
+- Root: MSI installer, InstallShield `setup.exe`, DirectX 8.0a/8.1 redistributables.

@@ -26,7 +26,7 @@ SETTINGS = (
     Setting("bowl_time", "Roll time limit", "int", "Seconds the player has to roll each ball.",
             "s", 1, 999, verified=True),
     Setting("trackball_force", "Trackball force", "int", "How strongly mouse/trackball motion pushes the ball.",
-            minimum=0, maximum=100000),
+            minimum=0, maximum=100000, verified=True),
     Setting("hyper_ball_speed", "Hyper ball speed", "float", "Speed scale for the ball (common default 25).",
             minimum=0, maximum=1000),
     Setting("camera_max_aforward", "Camera max forward accel.", "float",

@@ -51,3 +51,9 @@ Note: mesh `stored_ref_count` is 2 on every retail mesh regardless of use count,
 `Document.duplicate_nodes` on `towers_front`, then the copy was moved (x −10.1, z −17) and rotated 45° Y via
 `set_node_edits`, exported with `NativeBackend.export` and installed with `install_files` (with backup). In-game, the
 rotated copy stood on the lane in front of the pin-house. Restored with `restore_files`, byte-identical.
+
+## Test 6 (2026-12-03): PASS. `trackball_force` really is mouse-to-ball force
+Via the Stage Settings model (`set_setting(stage, "trackball_force", 7000)`, Classic default 700), exported and installed
+by the editor (script only). With the same harness roll (`roll 50 -30`), the ball reached the pins about 1.2 s after the
+input and knocked down 7. At 700 it took about 4.5 s (test 3). The setting is marked verified in `model/settings.py`.
+Restored with `restore_files`, byte-identical.

@@ -42,8 +42,7 @@ class SettingsPanel(QScrollArea):
         title = QLabel("Gameplay")
         title.setObjectName("propertyTitle")
         layout.addWidget(title)
-        form = QFormLayout()
-        form.setVerticalSpacing(6)
+        form = self.form()
         layout.addLayout(form)
         for entry in read_settings(stage, self.common_text()):
             form.addRow(self.label(entry), self.editor(entry))
@@ -51,7 +50,7 @@ class SettingsPanel(QScrollArea):
         title = QLabel("Physics")
         title.setObjectName("propertyTitle")
         layout.addWidget(title)
-        form = QFormLayout()
+        form = self.form()
         layout.addLayout(form)
         _, values = physics(stage)
         values = values or ("20", ".2", ".8")
@@ -70,6 +69,15 @@ class SettingsPanel(QScrollArea):
         note.setObjectName("hint")
         layout.addWidget(note)
         layout.addStretch()
+
+    @staticmethod
+    def form() -> QFormLayout:
+        # label above field: the dock is narrow and labels like "Camera max forward accel." are long
+        form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setVerticalSpacing(4)
+        return form
 
     def label(self, entry) -> QLabel:
         setting = entry.setting

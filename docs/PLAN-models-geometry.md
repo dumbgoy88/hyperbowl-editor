@@ -47,7 +47,7 @@ and the meaning of the polygon flags and the corner's spare `u16`.
 **Goal:** File → *Import model…* brings in a glTF/GLB or OBJ from Blender (or anywhere else) as a new level node
 that you can move, duplicate, retexture and play on, with collision.
 
-### M1: mesh writer for new geometry (format core)
+### M1: mesh writer for new geometry (format core). **Done** (`tools/hbtools/build.py`)
 - Build `hbtools.dat.Mesh` from triangles or quads: `f32` positions, quantized UV and normal blobs (min/max header
   + `u16`), clockwise loops, face normal + plane constant, flags = 0, corner colour `0xFFFFFFFF`, AABB + radius.
 - Split meshes over 65,535 positions automatically. Weld duplicate vertices. Drop degenerate faces.
@@ -60,7 +60,7 @@ that you can move, duplicate, retexture and play on, with collision.
   a power of two ≤ 256 and build mips. Raw codec first (LZSS later, to save space).
 - Untextured materials use the model's base colour.
 
-### M3: in-game proof (the gate for everything after)
+### M3: in-game proof (the gate for everything after). **Step 1 passed** (test 7: new textured cube renders + collides)
 1. A 1-unit cube on Classic's lane: it renders, the ball collides with it, no crash.
 2. A real model (~2–5k triangles, textured) on a few stages.
 3. A stress test approaching Tokyo's 36k triangles to find a practical per-stage budget. The Problems panel then

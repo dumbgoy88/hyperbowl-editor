@@ -57,3 +57,10 @@ Via the Stage Settings model (`set_setting(stage, "trackball_force", 7000)`, Cla
 by the editor (script only). With the same harness roll (`roll 50 -30`), the ball reached the pins about 1.2 s after the
 input and knocked down 7. At 700 it took about 4.5 s (test 3). The setting is marked verified in `model/settings.py`.
 Restored with `restore_files`, byte-identical.
+
+## Test 7 (2026-12-03): PASS. A brand-new mesh renders, is textured, and collides (the plan's M3 gate)
+`hbtools.build.build_mesh` built a 2×2×2 box from scratch (6 quads, generated UVs, faces reversed to the engine's
+clockwise winding, Newell normals plus plane constants, flags 0) using Classic's existing stone material
+`a_clay_tone_v1v1`. `object_node` (cloned from a retail mesh node) attached it to the level root at lane centre.
+In-game: the textured stone cube stood on the lane hiding the centre pins, the rolled ball stopped against it,
+and the roll ended "OUT OF TIME" with 0 pins. Restored and verified.

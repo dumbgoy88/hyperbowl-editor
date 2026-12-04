@@ -54,6 +54,11 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Each delegated task keeps a running log at `docs/progress/<task>.md`: done / in progress / next / gotchas.
 - Commit trailers: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
+## Source-file rule
+The editor always builds from **pre-editor originals**. `model/pristine.py`: if Install & Play replaced a Data file,
+`native_scene.find_file` returns the copy from the earliest still-active backup instead (backup roots are registered
+by `views/workflow.py`). Without this, re-opening the installed folder would bake old edits in twice.
+
 ## Resource safety (after an OOM on 2026-12-03)
 - Start `python tools/watchdog.py --min-available 6` in the background before working. It SIGKILLs the largest
   venv-python/pytest/wine/gamescope process if MemAvailable drops below 6 GB, and logs to `research/watchdog.log`.

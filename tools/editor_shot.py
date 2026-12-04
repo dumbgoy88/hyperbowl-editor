@@ -59,7 +59,9 @@ def main():
 
     def grab():
         window.grab().save(str(args.out))
-        print(args.out)
+        import resource
+        rss = int(open("/proc/self/statm").read().split()[1]) * 4096 >> 20
+        print(args.out, f"rss={rss}MB peak={resource.getrusage(resource.RUSAGE_SELF).ru_maxrss >> 10}MB")
         app.quit()
 
     QTimer.singleShot(args.delay, grab)

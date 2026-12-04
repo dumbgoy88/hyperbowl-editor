@@ -29,3 +29,12 @@ the ball (`gametest.py roll`, XTEST relative mouse motion) and it knocked down t
 The tower raise wasn't conclusively visible (the camera differed between captures). Originals restored and verified.
 Harness notes: the first `key Return` at the attract screen only wakes the menu. The sequence is Return (lane),
 Return (players), Return (accept name), then the stage plays.
+
+## Test 3 (2026-12-03): PASS (end to end through editor code)
+Opened Classic from the *installed* Data dir with `NativeBackend.open_stage`, edited nodes through `Document.set_node_edits`
+(`a_pin_1_10` rotated 180° about Y, `towers_front` +6 Y), exported with `NativeBackend.export` (script re-encoded
+byte-identical, plus `level1.dat`), installed with `io.install.install_files` (automatic backup), played, then restored with
+`io.install.restore_files`. Both files were byte-identical to the originals after the restore.
+In-game: the stage loaded and played normally, and rolls knocked pins down. The rack stood in front of the pin-pit opening
+instead of under the roof, consistent with the 180° turn about its front pivot. The rotation itself can't be confirmed
+from the bowler camera. Capture tip: grab a burst (every 0.35 s) right after `roll`; single grabs are easy to mistime.

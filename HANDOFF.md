@@ -27,8 +27,8 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Scene scripts `.enc` | **Done**: lossless codec, 45-command table, validator, field names (`scene.FIELDS`) | `docs/format-scene.md` |
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
-| Editor shell (PySide6) | **Shell done** (Codex): demo backend, native stage open, script sync, Install & Play. Native transforms + DAT authoring pending | `docs/progress/editor.md` |
-| In-game verification | **Test 1 PASS**: re-written `.dat` (texture) and `.enc` (timer) load and show in-game. Harness: `tools/gametest.py` | `docs/progress/ingame.md` |
+| Editor (PySide6) | Shell done (Codex). **Native level-geometry editing done**: each child of a loaded `levelN.dat` root is a transformable node (gizmo + inspector + undo), exported into `levelN.dat`, saved in `.hbproj` | `docs/progress/editor.md`, `editor/hbeditor/model/native_nodes.py` |
+| In-game verification | Tests 1-3 PASS: texture, timer, node transforms (pins keep physics), and the editor's own export, install and restore path | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
@@ -36,10 +36,13 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
 ## Next steps
-1. ~~.dat round-trip + glTF export~~ done. Get the viewport showing real level geometry.
-2. Wire `hbtools.scene` + `hbtools.dat` into the editor's backend adapter (`editor/hbeditor/model/`).
-3. ~~First in-game test~~ PASS. Next: test transform/geometry edits and a pack that grows in size.
-4. Editor saves a modified stage, the game loads it, and the change is visible in-game.
+1. Editor polish: the status bar keeps "Bowling Lane template loaded." after opening a native stage. The Assets dock lists bare
+   numbers for native stages (`NativeMeshes.names()` returns common.dat root names). Make it list loadable models.
+2. Deeper node editing: currently only depth-1 children of loaded roots. Add expand-to-children (e.g. individual pins).
+3. Adding/removing geometry: `load` order consumes the `.dat` stream sequentially (see docs/progress/dat.md). An added
+   object needs a matching stream entry. Duplicate/clone a node subtree inside the pack (writer support needed).
+4. Texture replacement UI (`Texture.replace_mipmaps` works in-game, test 1).
+5. Script-side gameplay objects (`object`/`placement`/`physics`) in the inspector with real field names (`scene.FIELDS`).
 
 ## Conventions
 - Branch `re/formats`. Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.

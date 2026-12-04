@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..commands.document import Document
+from ..model.objects import OBJECT_COMMANDS
 from ..model.schema import Field, Value
 
 
@@ -56,34 +57,76 @@ class Inspector(QScrollArea):
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         layout.addWidget(title)
+        if len(selected) == 1 and selected[0].command in OBJECT_COMMANDS:
+            self.object_panel(layout, title, selected[0])
+            layout.addStretch()
+            return
         commands = {record.command for record in selected}
         if len(commands) == 1:
-            form = QFormLayout()
-            form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-            form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-            form.setVerticalSpacing(7)
-            layout.addLayout(form)
-            parameters = [record.parameters() for record in selected]
-            for column in zip(*parameters):
-                field, offset, _ = column[0]
-                if any(other != field or index != offset for other, index, _ in column):
-                    continue
-                try:
-                    decoded = [field.decode(tokens) for _, _, tokens in column]
-                except ValueError:
-                    continue
-                mixed = any(value != decoded[0] for value in decoded)
-                widget = self.field_widget(field, offset, decoded, mixed)
-                if mixed:
-                    widget.setToolTip("Multiple values. Editing applies the value to the selection.")
-                form.addRow(field.name, widget)
+            self.record_form(layout, selected)
         else:
             layout.addWidget(QLabel("Select commands of the same type to edit them together."))
         layout.addStretch()
 
-    def field_widget(self, field: Field, offset: int, decoded: list[Value], mixed: bool) -> QWidget:
+    def record_form(self, layout: QVBoxLayout, records: list) -> None:
+        """Editable fields for records that share one command (multi-edit when several)."""
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        form.setVerticalSpacing(7)
+        layout.addLayout(form)
+        ids = {record.id for record in records}
+        parameters = [record.parameters() for record in records]
+        for column in zip(*parameters):
+            field, offset, _ = column[0]
+            if any(other != field or index != offset for other, index, _ in column):
+                continue
+            try:
+                decoded = [field.decode(tokens) for _, _, tokens in column]
+            except ValueError:
+                continue
+            mixed = any(value != decoded[0] for value in decoded)
+            widget = self.field_widget(field, offset, decoded, mixed, ids)
+            if mixed:
+                widget.setToolTip("Multiple values. Editing applies the value to the selection.")
+            form.addRow(field.name, widget)
+
+    def object_panel(self, layout: QVBoxLayout, title: QLabel, record) -> None:
+        """One game object: its object, placement, physics and behaviour lines together."""
+        from ..model.objects import SECTION_TITLES, model_name, related_records
+        name = record.label
+        related = related_records(self.document.stage, name)
+        object_line = next((r for r in related if r.command == "object"), None)
+        if object_line is not None and len(object_line.tokens) > 2:
+            title.setText(f"{name}  ·  {object_line.tokens[2]}")
+        reveal = getattr(self.document, "reveal_object", None)
+        if reveal and any(r.command == "placement" for r in related):
+            button = QPushButton("Show in viewport")
+            button.setToolTip("Select the level node this object is placed on (expanding groups as needed).")
+            button.clicked.connect(lambda: reveal(name) or self.report_error(f"No level node found for {name}"))
+            layout.addWidget(button)
+        for line in related:
+            heading = QLabel(SECTION_TITLES.get(line.command, line.command))
+            heading.setObjectName("propertyTitle")
+            layout.addWidget(heading)
+            if line.command == "object" and len(line.tokens) > 3:
+                resolved = model_name(self.document.stage.text, self.common_text(), line.tokens[3])
+                if resolved:
+                    hint = QLabel(f"Model {line.tokens[3]} = {resolved}")
+                    hint.setObjectName("hint")
+                    layout.addWidget(hint)
+            self.record_form(layout, [line])
+        if object_line is None:
+            layout.addWidget(QLabel("This object is defined in the common script (shared by all stages)."))
+
+    def common_text(self) -> str:
+        reader = getattr(self.document.provider, "common_script", None)
+        return reader() if reader else ""
+
+    def field_widget(self, field: Field, offset: int, decoded: list[Value], mixed: bool,
+                     ids: set[str] | None = None) -> QWidget:
         value = decoded[0]
-        ids = set(self.document.selection)
+        ids = set(self.document.selection) if ids is None else set(ids)
 
         def commit(updated: Value) -> bool:
             try:

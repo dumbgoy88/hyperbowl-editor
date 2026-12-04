@@ -194,3 +194,23 @@ def test_duplicate_move_delete_and_export(document, tmp_path):
     for _ in range(4):
         document.undo.undo()
     assert document.project.node_copies == ()
+
+
+def test_object_grouping_labels_and_reveal(document):
+    from hbeditor.model.objects import model_name, related_records
+    from hbeditor.model.schema import command_fields
+    lines = related_records(document.stage, "Pin1")
+    assert [r.command for r in lines][:3] == ["object", "placement", "physics"]
+    common = document.provider.common_script()
+    assert model_name(document.stage.text, common, "101") == "real_PIN (common)"
+    labels = [f.name for f in command_fields("physics")]
+    assert "Bounciness" in labels and "Rotational mass" in labels
+    assert command_fields("object")[1].kind == "enum" and "CPin" in command_fields("object")[1].choices
+
+    assert document.reveal_object("Pin1")
+    (key,) = document.selection
+    assert document.node_items()[key].label == "pin_1"
+    assert any(p.endswith("/") is False for p in document.project.expanded_nodes)
+    document.undo.undo()
+    document.undo.undo()
+    assert document.project.expanded_nodes == ()

@@ -88,6 +88,40 @@ def command_fields(command: str) -> tuple[Field, ...]:
     kinds = {"S": "string", "I": "int", "F": "float", "B": "enum"}
     names = FIELDS.get(command, ())
     types = _SIGNATURES.get(command, "").rstrip("[")
-    return tuple(Field(name.replace("_", " ").capitalize(), kinds[kind],
-                       ("0", "1") if kind == "B" else ())
-                 for name, kind in zip(names, types) if kind in kinds)
+    result = []
+    for name, kind in zip(names, types):
+        if kind not in kinds:
+            continue
+        label = LABELS.get((command, name)) or name.rstrip("?").replace("_", " ").capitalize() + (
+            " (?)" if name.endswith("?") else "")
+        if (command, name) == ("object", "class"):
+            result.append(Field(label, "enum", OBJECT_CLASSES))
+        else:
+            result.append(Field(label, kinds[kind], ("0", "1") if kind == "B" else ()))
+    return tuple(result)
+
+
+# C++ classes the engine accepts in `object` lines (from the exe's RTTI / CSceneLoader).
+OBJECT_CLASSES = ("CGameObject", "CTrigger", "CBowlingBall", "CBallCamera", "CPin", "CGutterTrigger",
+                  "CShipRocking", "CFlipper", "CFlowingWater")
+# Friendlier labels for the commonest fields; names ending in "(?)" are not understood yet.
+LABELS = {
+    ("object", "model_index"): "Model index",
+    ("object", "col_index1"): "Collision model",
+    ("object", "col_index2"): "Collision model 2",
+    ("object", "col_scene"): "Collision scene",
+    ("object", "col_object"): "Collision object",
+    ("object", "scene_obj"): "Scene object",
+    ("object", "auto_insert"): "Insert automatically",
+    ("object", "col_level"): "Collision level",
+    ("object", "lprecomp"): "Precomputed lighting",
+    ("object", "event_index"): "Event index",
+    ("placement", "index"): "Model index",
+    ("placement", "rep_name"): "Level node",
+    ("placement", "keep_parent"): "Keep parent",
+    ("placement", "in_motion"): "In motion",
+    ("physics", "tensor_mass"): "Rotational mass",
+    ("physics", "elasticity"): "Bounciness",
+    ("physics", "dampening"): "Damping",
+    ("physics", "autocalc"): "Auto-calculate",
+}

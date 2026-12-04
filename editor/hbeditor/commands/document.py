@@ -254,6 +254,32 @@ class Document(QObject):
         item = self.node_items().get(key)
         return item.label if item else key
 
+    def reveal_object(self, name: str) -> bool:
+        """Select the level node an object is placed on (placement's node name), expanding groups."""
+        from ..model.objects import related_records
+        placement = next((r for r in related_records(self.stage, name) if r.command == "placement"), None)
+        if placement is None or len(placement.tokens) < 5:
+            return False
+        return self.reveal_node(placement.tokens[4])
+
+    def reveal_node(self, node_name: str) -> bool:
+        """Select the editable node named `node_name`, expanding its ancestors (undoable like any expand)."""
+        target = node_name.casefold()
+        for _ in range(8):  # each pass expands one level
+            items = self.node_items()
+            hit = next((k for k, v in items.items() if v.label.casefold() == target), None)
+            if hit:
+                self.select({hit})
+                return True
+            pack = getattr(self.provider, "pack", None)
+            if pack is None:
+                return False
+            frontier = next((k for k, v in items.items() if _contains(self.provider._nodes[k][1], target)), None)
+            if frontier is None or not self.can_expand(frontier):
+                return False
+            self.expand_node(frontier)
+        return False
+
     def selectable_ids(self) -> set[str]:
         return {record.id for record in self.stage.records} | set(self.node_items())
 
@@ -340,3 +366,8 @@ def edit_is_default(document: "Document", edit: NodeEdit) -> bool:
     from ..model.native_nodes import is_default
     item = next((i for i in document.node_items().values() if i.path == edit.path), None)
     return item is not None and is_default(item, edit)
+
+
+def _contains(node, name: str) -> bool:
+    return any(child is not None and (child.name.casefold() == name or _contains(child, name))
+               for child in node.children)

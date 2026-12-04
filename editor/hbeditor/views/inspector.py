@@ -261,10 +261,26 @@ class Inspector(QScrollArea):
                 control.editingFinished.connect(update)
                 row.addWidget(control)
             form.addRow(label, container)
+        removed = [key for key in nodes if self.document.is_removed(key)]
+        if removed:
+            gone = QLabel(f"{'This node is' if len(nodes) == 1 else f'{len(removed)} of these are'} removed from "
+                          "the game (its name stays, so the stage's scripts still work).")
+            gone.setWordWrap(True)
+            gone.setStyleSheet("color: #f5cd88")
+            layout.addWidget(gone)
+            restore = QPushButton("Restore geometry")
+            restore.clicked.connect(lambda: self.document.restore_geometry(removed))
+            layout.addWidget(restore)
+        buttons = QHBoxLayout()
         reset = QPushButton("Reset transform")
-        reset.clicked.connect(lambda: self.document.set_node_edits(
-            {item.path: NodeEdit(item.path, item.pivot) for item in nodes.values()}, "Reset transform"))
-        layout.addWidget(reset)
+        reset.setToolTip("Put the selection back where the game had it")
+        reset.clicked.connect(lambda: self.document.reset_transform(set(nodes)))
+        buttons.addWidget(reset)
+        drop = QPushButton("Drop to floor")
+        drop.setToolTip("Lower the selection onto the surface below it (End)")
+        drop.clicked.connect(lambda: self.window().drop_to_floor())
+        buttons.addWidget(drop)
+        layout.addLayout(buttons)
         if len(nodes) == 1:
             key = next(iter(nodes))
             expand = QPushButton("Expand into parts")

@@ -17,6 +17,7 @@ from .gizmo import COLORS, Drag, handles, hit_test
 from .renderer import Renderer
 
 ASSET_MIME = "application/x-hbeditor-model"
+PREFAB_MIME = "application/x-hbeditor-prefab"
 BUTTON = Qt.MouseButton
 MOD = Qt.KeyboardModifier
 KEY = Qt.Key
@@ -51,6 +52,7 @@ def overlay_text(text: str, color: str, ratio: float) -> QImage:
 
 class GLViewport(QOpenGLWidget):
     unavailable = Signal(str)
+    prefab_dropped = Signal(int, str, str, object)  # scene, node path, label, (x, y, z)
 
     def __init__(self, document: Document) -> None:
         super().__init__()
@@ -64,6 +66,8 @@ class GLViewport(QOpenGLWidget):
         self.mode = "Textured"
         self.tool = "Move"
         self.snap = False
+        self.grid_size = 1.            # grid cell and move-snap step, in world units
+        self.grid_extent: float | None = None  # None = fit the open stage
         self.renderer: Renderer | None = None
         self.hidden_ids: set[str] = set()
         self.items: tuple[Instance, ...] = ()
@@ -127,15 +131,27 @@ class GLViewport(QOpenGLWidget):
         self.hidden_ids.clear()
         self.update()
 
+    def set_grid(self, size: float | None = None, extent: float | None | bool = False) -> None:
+        """Grid cell size (also the move-snap step) and half-width (None = fit the stage)."""
+        if size is not None and size > 0:
+            self.grid_size = float(size)
+        if extent is not False:
+            self.grid_extent = float(extent) if extent else None
+        self.fit_world()
+        self.update()
+
     def fit_world(self) -> None:
         """Grid and camera range cover the open stage (shipped stages span up to ~3850 units with sky)."""
         lo, hi = self.world_bounds()
         radius = float(np.max(np.abs(np.concatenate([lo, hi])))) if lo is not None else 0.
         self.world_radius = radius
         extent = max(50., 10 ** np.ceil(np.log10(max(radius, 1.) * 1.25)) / 2, radius * 1.25)
+        if self.grid_extent:
+            extent = float(self.grid_extent)
         self.camera.far = max(10000., extent * 6)
         if self.renderer:
             self.renderer.grid_extent = extent
+            self.renderer.grid_spacing = self.grid_size
             self.renderer.grid_height = -.18 if self.document.project.backend == "demo" else 0.
 
     def world_bounds(self):
@@ -296,7 +312,7 @@ class GLViewport(QOpenGLWidget):
         if self.drag:
             matrix = self.view_matrix()
             self.drag.update(point, lambda p: self.project(p, matrix),
-                             self.snap or bool(event.modifiers() & MOD.ShiftModifier))
+                             self.snap or bool(event.modifiers() & MOD.ShiftModifier), self.grid_size)
         elif self.navigation == "Pan":
             self.camera.pan(delta.x(), delta.y(), self.height())
         elif self.navigation:
@@ -411,18 +427,53 @@ class GLViewport(QOpenGLWidget):
             return None
         target = eye + direction * distance
         if self.snap:
-            target = np.round(target * 4) / 4
+            target = np.round(target / self.grid_size) * self.grid_size
         return float(target[0]), 0., float(target[2])
 
+    def ray(self, point: QPointF) -> tuple[np.ndarray, np.ndarray]:
+        """World-space (origin, direction) of the camera ray through a widget pixel."""
+        inverse = np.linalg.inv(self.view_matrix())
+        x, y = 2 * point.x() / max(1, self.width()) - 1, 1 - 2 * point.y() / max(1, self.height())
+        near, far = inverse @ (x, y, -1, 1), inverse @ (x, y, 1, 1)
+        near, far = near[:3] / near[3], far[:3] / far[3]
+        return near, unit(far - near)
+
+    def surface(self, point: QPointF) -> tuple[float, float, float] | None:
+        """The first level surface under a pixel, else the ground plane (y = 0)."""
+        from .raycast import cast
+        origin, direction = self.ray(point)
+        hit = cast(self.document, self.visible_items(), origin, direction)
+        if hit is None:
+            return self.ground(point)
+        target = hit[0]
+        if self.snap:
+            g = self.grid_size
+            target = np.array([round(target[0] / g) * g, target[1], round(target[2] / g) * g])
+        return float(target[0]), float(target[1]), float(target[2])
+
     def dragEnterEvent(self, event) -> None:
-        if self.document.project.backend == "demo" and event.mimeData().hasFormat(ASSET_MIME):
+        mime = event.mimeData()
+        if (self.document.project.backend == "demo" and mime.hasFormat(ASSET_MIME)
+                or self.document.project.backend == "native" and mime.hasFormat(PREFAB_MIME)):
             event.acceptProposedAction()
 
     def dragMoveEvent(self, event) -> None:
-        if event.mimeData().hasFormat(ASSET_MIME):
+        if event.mimeData().hasFormat(ASSET_MIME) or event.mimeData().hasFormat(PREFAB_MIME):
             event.acceptProposedAction()
 
     def dropEvent(self, event) -> None:
+        if event.mimeData().hasFormat(PREFAB_MIME):
+            import json
+            try:
+                data = json.loads(bytes(event.mimeData().data(PREFAB_MIME)).decode())
+                scene, path, label = int(data["scene"]), str(data["path"]), str(data.get("label", ""))
+            except (ValueError, KeyError, TypeError):
+                return
+            position = self.surface(event.position())
+            if position is not None:
+                self.prefab_dropped.emit(scene, path, label, position)
+                event.acceptProposedAction()
+            return
         if event.mimeData().hasFormat(ASSET_MIME) and (position := self.ground(event.position())) is not None:
             model = bytes(event.mimeData().data(ASSET_MIME)).decode("utf-8", errors="replace")
             self.document.place(model, position)

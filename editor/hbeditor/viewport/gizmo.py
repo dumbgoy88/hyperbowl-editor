@@ -62,7 +62,7 @@ class Drag:
     def attribute(self) -> str:
         return ATTRIBUTES[self.mode]
 
-    def update(self, mouse: QPointF, project: ProjectPoint, snap: bool) -> None:
+    def update(self, mouse: QPointF, project: ProjectPoint, snap: bool, move_step: float = .25) -> None:
         center = project(self.anchor)
         endpoint = project(self.anchor + AXES[self.axis] * self.size)
         if center is None or endpoint is None:
@@ -90,7 +90,7 @@ class Drag:
             amount = np.dot((delta.x(), delta.y()), direction) / length ** 2
             if self.mode == "Move":
                 amount *= self.size
-            step = .25
+            step = move_step if self.mode == "Move" else .25
         if snap:
             amount = round(amount / step) * step
         self.preview = {}

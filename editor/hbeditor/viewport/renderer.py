@@ -114,13 +114,14 @@ void main() {
 }
 """
 
-# Infinite-style grid: 1/10/100/1000-unit levels, each faded by its on-screen density, so the grid
+# Infinite-style grid: spacing x 1/10/100/1000 levels (spacing = the user's grid size), each faded by its on-screen density, so the grid
 # reads at pin scale and across a whole stage. Axis lines: X red, Z blue.
 GRID_FRAGMENT = """
 #version 330 core
 in vec3 world;
 uniform vec3 eye;
 uniform float extent;
+uniform float spacing;
 out vec4 pixel;
 float lines(vec2 p, float spacing) {
     vec2 coord = p / spacing;
@@ -137,7 +138,7 @@ void main() {
     float a = 0.;
     vec3 rgb = vec3(.20, .26, .32);
     for (int i = 0; i < 4; i++) {
-        float s = pow(10., float(i));
+        float s = spacing * pow(10., float(i));
         float w = density(p, s) * (.32 + .16 * float(i));
         a = max(a, lines(p, s) * w);
     }
@@ -172,9 +173,11 @@ class Renderer:
         self.grid_program = compileProgram(compileShader(GRID_VERTEX, gl.GL_VERTEX_SHADER),
                                            compileShader(GRID_FRAGMENT, gl.GL_FRAGMENT_SHADER))
         self.grid_uniforms = {name: gl.glGetUniformLocation(self.grid_program, name)
-                              for name in ("viewProjection", "extent", "height", "eye")}
+                              for name in ("viewProjection", "extent", "height", "eye", "spacing")}
         self.grid_extent = 50.
         self.grid_height = -.18
+        self.grid_spacing = 1.
+        self.cull = True  # hide back faces as the game does (View > Show Back Faces)
         self.eye = np.zeros(3)
         self.pick_buffer: QOpenGLFramebufferObject | None = None
 
@@ -205,7 +208,13 @@ class Renderer:
         gl.glEnable(gl.GL_DEPTH_TEST)
         gl.glDepthMask(gl.GL_TRUE)
         gl.glDisable(gl.GL_BLEND)
-        gl.glDisable(gl.GL_CULL_FACE)
+        if self.cull and not picking:
+            # Like the game, back faces are hidden (stored loops are clockwise; the editor view mirrors that).
+            gl.glEnable(gl.GL_CULL_FACE)
+            gl.glFrontFace(gl.GL_CCW)
+            gl.glCullFace(gl.GL_BACK)
+        else:
+            gl.glDisable(gl.GL_CULL_FACE)
         gl.glDisable(gl.GL_DITHER)
         gl.glDisable(gl.GL_FRAMEBUFFER_SRGB)
         gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_FILL)
@@ -240,6 +249,7 @@ class Renderer:
                 gl.glBindTexture(gl.GL_TEXTURE_2D, buffer.texture)
                 buffer.draw()
         gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_FILL)
+        gl.glDisable(gl.GL_CULL_FACE)
         if not picking:
             self.draw_grid(view_projection)
         gl.glBindVertexArray(0)
@@ -255,6 +265,7 @@ class Renderer:
                               np.ascontiguousarray(view_projection.T, np.float32))
         gl.glUniform1f(u["extent"], float(self.grid_extent))
         gl.glUniform1f(u["height"], float(self.grid_height))
+        gl.glUniform1f(u["spacing"], float(self.grid_spacing))
         gl.glUniform3f(u["eye"], *map(float, self.eye))
         gl.glEnable(gl.GL_BLEND)
         gl.glBlendFunc(gl.GL_SRC_ALPHA, gl.GL_ONE_MINUS_SRC_ALPHA)

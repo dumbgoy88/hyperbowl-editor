@@ -17,11 +17,13 @@ from ..viewport.widget import Viewport
 from .inspector import Inspector
 from .settings import SettingsPanel
 from .outliner import Assets, Outliner
+from .prefabs import PrefabPanel
 from .script import Script
 from .theme import STYLE
 from .workflow import Workflow
 
 AREA = Qt.DockWidgetArea
+GRID_SIZES = [.1, .25, .5, 1., 2., 5., 10., 25., 50., 100.]
 
 
 class MainWindow(QMainWindow):
@@ -53,6 +55,10 @@ class MainWindow(QMainWindow):
 
         left = self.dock("Outliner", self.outliner, AREA.LeftDockWidgetArea)
         assets = self.dock("Assets", self.assets, AREA.LeftDockWidgetArea)
+        self.prefabs = PrefabPanel(self.document)
+        self.prefabs.place_requested.connect(self.place_prefab)
+        self.viewport.gl.prefab_dropped.connect(self.drop_prefab)
+        prefabs = self.dock("Prefabs", self.prefabs, AREA.LeftDockWidgetArea)
         right = self.dock("Properties", self.inspector, AREA.RightDockWidgetArea)
         self.settings = SettingsPanel(self.document)
         settings = self.dock("Stage Settings", self.settings, AREA.RightDockWidgetArea)
@@ -62,10 +68,13 @@ class MainWindow(QMainWindow):
         problems = self.dock("Activity", self.activity, AREA.BottomDockWidgetArea)
         self.script_dock = script
         self.splitDockWidget(left, assets, Qt.Orientation.Vertical)
+        self.tabifyDockWidget(assets, prefabs)
+        prefabs.raise_()
         self.splitDockWidget(script, problems, Qt.Orientation.Horizontal)
         self.resizeDocks([left, right], [205, 285], Qt.Orientation.Horizontal)
         self.resizeDocks([script, problems], [620, 235], Qt.Orientation.Horizontal)
-        self.resizeDocks([left, assets, script], [520, 220, 205], Qt.Orientation.Vertical)
+        self.resizeDocks([left, right], [300, 285], Qt.Orientation.Horizontal)
+        self.resizeDocks([left, assets, script], [380, 360, 205], Qt.Orientation.Vertical)
         self.build_actions()
         self.position_label = QLabel()
         self.statusBar().addPermanentWidget(self.position_label)
@@ -135,7 +144,12 @@ class MainWindow(QMainWindow):
         edit.addAction(self.action("Copy Selection", self.copy, "Ctrl+C"))
         edit.addAction(self.action("Paste Commands", self.paste, "Ctrl+V"))
         edit.addAction(self.action("Duplicate Selection", self.duplicate, "Ctrl+D"))
+        edit.addAction(self.action("Duplicate Array…", self.duplicate_array, "Ctrl+Shift+D"))
         edit.addAction(self.action("Delete Selection", self.delete, "Delete"))
+        edit.addSeparator()
+        edit.addAction(self.action("Drop to Floor", self.drop_to_floor, "End"))
+        edit.addAction(self.action("Reset Transform", self.reset_transform))
+        edit.addAction(self.action("Restore All Removed Geometry", self.restore_removed))
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
 
         add = self.menuBar().addMenu("&Add")
@@ -165,6 +179,12 @@ class MainWindow(QMainWindow):
         view_action("Hide Selected", viewport.hide_selected, "H")
         view_action("Unhide All", viewport.unhide_all, "Alt+H")
         view_action("Isolate Selected", viewport.isolate_selected, "Shift+H")
+        view.addAction(self.action("Grid Size…", self.grid_dialog))
+        backs = self.action("Show Back Faces", self.toggle_back_faces)
+        backs.setCheckable(True)
+        backs.setToolTip("The game hides the back of every polygon; show them anyway (e.g. to find flipped faces)")
+        view.addAction(backs)
+        self.back_faces = backs
         view.addSeparator()
         for dock in self.findChildren(QDockWidget):
             view.addAction(dock.toggleViewAction())
@@ -191,9 +211,17 @@ class MainWindow(QMainWindow):
         toolbar.addAction(frame)
         self.snap = QAction("Snap", self)
         self.snap.setCheckable(True)
-        self.snap.setToolTip("Snap movement and scale to 0.25, rotation to 15°")
+        self.snap.setToolTip("Snap movement and placement to the grid size, scale to 0.25, rotation to 15°")
         self.snap.toggled.connect(self.set_snap)
         toolbar.addAction(self.snap)
+        self.grid_size = QComboBox()
+        self.grid_size.setToolTip("Grid size: the spacing of the finest grid lines and the snap step for moving")
+        for size in GRID_SIZES:
+            self.grid_size.addItem(f"Grid {size:g}", size)
+        self.grid_size.setCurrentIndex(GRID_SIZES.index(1.))
+        self.grid_size.currentIndexChanged.connect(
+            lambda index: self.viewport.gl.set_grid(size=self.grid_size.itemData(index)))
+        toolbar.addWidget(self.grid_size)
         toolbar.addSeparator()
         self.mode = QComboBox()
         self.mode.addItems(["Textured", "Solid", "Wireframe"])
@@ -210,6 +238,51 @@ class MainWindow(QMainWindow):
     def set_tool(self, name: str) -> None:
         self.viewport.gl.tool = name
         self.viewport.gl.update()
+
+    def set_grid_size(self, size: float) -> None:
+        index = self.grid_size.findData(size)
+        if index < 0:
+            self.grid_size.addItem(f"Grid {size:g}", size)
+            index = self.grid_size.count() - 1
+        self.grid_size.setCurrentIndex(index)
+        self.viewport.gl.set_grid(size=size)
+
+    def grid_dialog(self) -> None:
+        from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout
+        gl = self.viewport.gl
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Grid")
+        form = QFormLayout(dialog)
+        size = QDoubleSpinBox()
+        size.setRange(.01, 1000.)
+        size.setDecimals(2)
+        size.setValue(gl.grid_size)
+        size.setSuffix(" units")
+        form.addRow("Cell size (snap step)", size)
+        auto = QCheckBox("Fit the open stage")
+        auto.setChecked(gl.grid_extent is None)
+        form.addRow("Grid extent", auto)
+        extent = QDoubleSpinBox()
+        extent.setRange(10., 100000.)
+        extent.setDecimals(0)
+        extent.setSuffix(" units from the centre")
+        extent.setValue(gl.grid_extent or (gl.renderer.grid_extent if gl.renderer else 500.))
+        extent.setEnabled(not auto.isChecked())
+        auto.toggled.connect(lambda checked: extent.setEnabled(not checked))
+        form.addRow("", extent)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            gl.set_grid(extent=None if auto.isChecked() else extent.value())
+            self.set_grid_size(round(size.value(), 4))
+
+    def toggle_back_faces(self) -> None:
+        gl = self.viewport.gl
+        if gl.renderer is not None:
+            gl.renderer.cull = not self.back_faces.isChecked()
+            gl.update()
 
     def set_snap(self, enabled: bool) -> None:
         self.viewport.gl.snap = enabled
@@ -242,9 +315,115 @@ class MainWindow(QMainWindow):
         self.note(f"Added {kind}. Move it with the gizmo; size and material are in Properties." if key
                   else "This stage has no editable level root.")
 
+    # Prefabs and transform helpers ------------------------------------------------------------
+    def view_point(self) -> tuple[float, float, float]:
+        """Where the camera looks: the surface at the view centre, else the camera target on y = 0."""
+        gl = self.viewport.gl
+        from PySide6.QtCore import QPointF
+        hit = gl.surface(QPointF(gl.width() / 2, gl.height() / 2)) if gl.width() > 1 else None
+        if hit is not None:
+            return hit
+        x, _, z = (float(v) for v in gl.camera.target)
+        return x, 0., z
+
+    def place_prefab(self, scene: int, path: str, label: str) -> None:
+        self.drop_prefab(scene, path, label, self.view_point())
+
+    def drop_prefab(self, scene: int, path: str, label: str, position) -> None:
+        if self.document.project.backend != "native":
+            self.note("Open a game stage (File > Open Game Stage) to place props.")
+            return
+        stem = "".join(word.capitalize() for word in label.replace("’", "").split()) if label else ""
+        try:
+            key = self.document.add_prefab(scene, path, position, stem)
+        except (KeyError, OSError, ValueError) as error:
+            self.note(f"Couldn't place {label or path}: {error}")
+            return
+        if key:
+            self.viewport.gl.setFocus()
+            self.note(f"Placed {label or path}. Move it with the gizmo, End drops it onto the floor.")
+
+    def native_selection(self) -> set[str]:
+        return set(self.document.selected_nodes())
+
+    def drop_to_floor(self) -> None:
+        from ..viewport.raycast import drop_offsets
+        keys = self.native_selection()
+        if not keys:
+            self.note("Select level geometry to drop it onto the floor.")
+            return
+        offsets = drop_offsets(self.document, self.viewport.gl.visible_items(), keys)
+        if offsets:
+            self.document.move_nodes(offsets, "Drop to floor")
+        else:
+            self.note("Nothing below the selection to drop onto.")
+
+    def reset_transform(self) -> None:
+        if keys := self.native_selection():
+            self.document.reset_transform(keys)
+
+    def restore_removed(self) -> None:
+        count = self.document.restore_geometry()
+        self.note(f"Restored {count} removed node(s)." if count else "No removed geometry to restore.")
+
+    def duplicate_array(self) -> None:
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QSpinBox, QWidget
+        from ..viewport.raycast import instance_bounds
+        keys = self.native_selection()
+        if not keys:
+            self.note("Select level geometry first (Duplicate Array copies it in a row).")
+            return
+        items = {i.id: i for i in self.viewport.gl.items}
+        width = 2.
+        bounds = [b for k in keys if k in items and (b := instance_bounds(self.document, items[k])) is not None]
+        if bounds:
+            lo = np.min([b[0] for b in bounds], 0)
+            hi = np.max([b[1] for b in bounds], 0)
+            width = float(round(hi[0] - lo[0] + .5, 1))
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Duplicate Array")
+        form = QFormLayout(dialog)
+        count = QSpinBox()
+        count.setRange(1, 200)
+        count.setValue(4)
+        form.addRow("Copies", count)
+
+        def vector(values, low, high):
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            spins = []
+            for axis, value in zip("XYZ", values):
+                spin = QDoubleSpinBox()
+                spin.setRange(low, high)
+                spin.setDecimals(2)
+                spin.setPrefix(f"{axis} ")
+                spin.setValue(value)
+                layout.addWidget(spin)
+                spins.append(spin)
+            return row, spins
+
+        offset_row, offset = vector((width, 0., 0.), -10000, 10000)
+        form.addRow("Step offset", offset_row)
+        turn_row, turn = vector((0., 0., 0.), -360, 360)
+        form.addRow("Step rotation (°)", turn_row)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        made = self.document.duplicate_array(count.value(), tuple(s.value() for s in offset),
+                                             tuple(s.value() for s in turn))
+        self.note(f"Made {len(made)} copies.")
+
     def delete(self) -> None:
-        if not self.document.delete_nodes():  # level nodes: only duplicates can be deleted
+        removed = len(self.document.project.removed_nodes)
+        if not self.document.delete_nodes():  # level nodes: added ones are deleted, originals removed
             self.document.delete()
+        elif len(self.document.project.removed_nodes) > removed:
+            self.note("Removed from the game. The Outliner shows it struck out; select it and use "
+                      "Restore geometry in Properties (or Edit > Restore All Removed Geometry) to bring it back.")
 
     def select_all(self) -> None:
         self.document.select({record.id for record in self.document.stage.records})
@@ -299,6 +478,7 @@ class MainWindow(QMainWindow):
         keys = [index for index, record in enumerate(self.document.stage.lines) if record.id in self.document.selection]
         return {"camera": [camera.target.tolist(), camera.yaw, camera.pitch, camera.distance],
                 "mode": self.mode.currentText(), "tool": self.viewport.gl.tool, "snap": self.snap.isChecked(),
+                "grid": [self.viewport.gl.grid_size, self.viewport.gl.grid_extent],
                 "selection": keys, "layout": bytes(self.saveState().toBase64()).decode("ascii")}
 
     def restore_editor_state(self, state: dict) -> None:
@@ -312,6 +492,13 @@ class MainWindow(QMainWindow):
                 action.setChecked(True)
                 self.set_tool(tool)
         self.snap.setChecked(state.get("snap") is True)
+        grid = state.get("grid")
+        if isinstance(grid, list) and len(grid) == 2:
+            size, extent = grid
+            if isinstance(size, (int, float)) and size > 0:
+                self.set_grid_size(float(size))
+            if extent is None or isinstance(extent, (int, float)) and extent > 0:
+                self.viewport.gl.set_grid(extent=extent)
         try:
             target, yaw, pitch, distance = state.get("camera", [])
             values = np.asarray([*target, yaw, pitch, distance], dtype=float)

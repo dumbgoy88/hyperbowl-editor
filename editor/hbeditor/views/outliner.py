@@ -1,6 +1,6 @@
 """Scene tree and drag source for asset placement."""
 from PySide6.QtCore import QMimeData, QSignalBlocker, Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QLineEdit, QListWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -117,12 +117,20 @@ class Outliner(QWidget):
                     parent = QTreeWidgetItem(root, [f"{group}  ({len(nodes)})"])
                     parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                     self.groups[index, group] = parent
+                    removed = set(self.document.project.removed_nodes)
                     for key, node in nodes.items():
                         depth = node.path.count("/") - 1
                         text = "   " * depth + ("› " if depth else "") + node.label
                         item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
+                        if node.path in removed:
+                            font = item.font(0)
+                            font.setStrikeOut(True)
+                            item.setFont(0, font)
+                            item.setForeground(0, QColor("#7d8590"))
+                            item.setToolTip(0, f"{node.label}: removed from the game. Select it and use "
+                                               "Restore in Properties to bring it back.")
                         self.items[key] = item
                     parent.setExpanded(expanded.get((index, group), True))
             self.selection_from_document()

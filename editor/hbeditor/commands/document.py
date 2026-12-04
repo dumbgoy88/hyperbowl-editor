@@ -183,9 +183,15 @@ class Document(QObject):
 
     def add_prefab(self, scene: int, source: str, position, stem: str = "") -> str | None:
         """Place a model from any game pack (0 = common.dat) with its base at `position`. Returns its key."""
-        name = self.unique_name(stem or source.rsplit("/", 1)[-1])
+        if not stem:
+            from ..model.native_nodes import find
+            from ..model.prefabs import pack_for
+            sources = getattr(self.provider, "sources", None)
+            node = find(pack_for(sources, int(scene)), source) if sources is not None else None
+            stem = node.name if node is not None else source.rsplit("/", 1)[-1]
+        name = self.unique_name(stem)
         entry = NodePrefab(name, int(scene), source, tuple(map(float, position)))
-        return next(iter(self.add_entries([entry], f"Place {stem or name}")), None)
+        return next(iter(self.add_entries([entry], f"Place {stem}")), None)
 
     # Removing original geometry -------------------------------------------------------------
     def removable(self, key: str) -> bool:

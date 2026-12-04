@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--add", nargs="+", metavar="KIND", help="add primitives at the camera focus")
     parser.add_argument("--tab", help="raise the dock with this title, e.g. 'Stage Settings'")
     parser.add_argument("--expand", help="expand this node first, then --select one of its parts")
+    parser.add_argument("--prefab", nargs=4, action="append", metavar=("SCENE", "PATH", "X", "Z"),
+                        help="place a prefab (scene 0-6, node path) dropped onto the surface at x, z")
     parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
     args = parser.parse_args()
     data = Path(os.environ.get("HB_DATA", Path.home() / "Games/Hyperbowl/disc/HyperSrc/Data"))
@@ -68,6 +70,15 @@ def main():
         for i, kind in enumerate(args.add):
             key = document.add_primitive(kind, (i * 3.5 - 5, 1.0, 8.0), (2., 2., 2.), "a_clay_tone_v1v1")
         document.select(set())
+    if args.prefab:
+        def place():
+            from hbeditor.viewport.raycast import cast
+            for scene, path, x, z in args.prefab:
+                hit = cast(document, window.viewport.gl.visible_items(), (float(x), 500., float(z)), (0., -1., 0.))
+                y = float(hit[0][1]) if hit else 0.
+                document.add_prefab(int(scene), path, (float(x), y, float(z)))
+            window.viewport.gl.frame()
+        QTimer.singleShot(400, place)
     if args.frame_all:
         QTimer.singleShot(900, lambda: window.viewport.gl.frame(False))
     if args.tab:

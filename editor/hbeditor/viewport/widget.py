@@ -65,6 +65,7 @@ class GLViewport(QOpenGLWidget):
         self.tool = "Move"
         self.snap = False
         self.renderer: Renderer | None = None
+        self.hidden_ids: set[str] = set()
         self.items: tuple[Instance, ...] = ()
         self.drag: Drag | None = None
         self.previous = QPointF()
@@ -91,12 +92,39 @@ class GLViewport(QOpenGLWidget):
             self.renderer.reset()
             self.doneCurrent()
         self.camera = Camera()
+        self.hidden_ids.clear()
         self.drag = None
 
     def refresh(self) -> None:
         self.items = self.document.instances()
+        self.hidden_ids.intersection_update(item.id for item in self.items)
         self.drag = None
         self.fit_world()
+        self.update()
+
+    def set_view(self, view: str) -> None:
+        self.camera.set_view(view)
+        self.update()
+
+    def visible_items(self) -> tuple[Instance, ...]:
+        if not self.hidden_ids:
+            return self.items
+        return tuple(item for item in self.items if item.id not in self.hidden_ids)
+
+    def hide_selected(self) -> None:
+        self.hidden_ids.update(item.id for item in self.items if item.id in self.document.selection)
+        self.drag = None
+        self.update()
+
+    def isolate_selected(self) -> None:
+        selected = self.document.selection.intersection(item.id for item in self.items)
+        if selected:
+            self.hidden_ids = {item.id for item in self.items if item.id not in selected}
+            self.drag = None
+            self.update()
+
+    def unhide_all(self) -> None:
+        self.hidden_ids.clear()
         self.update()
 
     def fit_world(self) -> None:
@@ -157,7 +185,9 @@ class GLViewport(QOpenGLWidget):
             return
         ratio = self.devicePixelRatioF()
         gl.glViewport(0, 0, round(self.width() * ratio), round(self.height() * ratio))
-        items = self.items if not self.drag else tuple(self.drag.preview.get(item.id, item) for item in self.items)
+        items = self.visible_items()
+        if self.drag:
+            items = tuple(self.drag.preview.get(item.id, item) for item in items)
         matrix = self.view_matrix()
         self.renderer.eye = self.camera.eye
         self.renderer.draw(matrix, items, self.document.provider, self.document.selection, self.mode)
@@ -171,7 +201,7 @@ class GLViewport(QOpenGLWidget):
         return QPointF((x + 1) * self.width() / 2, (1 - y) * self.height() / 2)
 
     def gizmo(self) -> tuple[tuple[Instance, ...], np.ndarray, float]:
-        selected = tuple(item for item in self.items
+        selected = tuple(item for item in self.visible_items()
                          if item.id in self.document.selection and item.transformable)
         if not selected:
             return (), np.zeros(3), 0.
@@ -186,6 +216,9 @@ class GLViewport(QOpenGLWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         ratio = self.devicePixelRatioF()
+        if self.hidden_ids:
+            label = overlay_text(f"{len(self.hidden_ids)} hidden", "#b8c9d8", ratio)
+            painter.drawImage(QPointF(14, self.height() - 32), label)
         if not self.document.provider.names():
             reason = getattr(self.document.provider, "reason", "No models in pack")
             painter.drawImage(QPointF(14, 12), overlay_text(reason, "#b8c9d8", ratio))
@@ -225,7 +258,7 @@ class GLViewport(QOpenGLWidget):
             return self.renderer.pick(int(position.x() * ratio), int(position.y() * ratio),
                                       round(self.width() * ratio), round(self.height() * ratio),
                                       self.defaultFramebufferObject(), self.view_matrix(),
-                                      self.items, self.document.provider)
+                                      self.visible_items(), self.document.provider)
         finally:
             self.doneCurrent()
 
@@ -345,7 +378,7 @@ class GLViewport(QOpenGLWidget):
 
     def frame(self, selected: bool = True) -> None:
         points = []
-        for item in self.items:
+        for item in self.visible_items():
             if selected and item.id not in self.document.selection:
                 continue
             matrix = transform(item)

@@ -2,7 +2,6 @@
 
 # hyperbowl_editor
 
-Created in [T3 Code](https://t3.codes).
 
 ## Run the desktop editor
 

@@ -107,7 +107,14 @@ class Assets(QListWidget):
 
     def refresh(self) -> None:
         self.clear()
-        self.addItems(sorted(self.document.provider.names(), key=str.casefold))
+        # Digit names are the scoreboard numerals in common.dat; list real models first.
+        names = sorted(self.document.provider.names(), key=lambda name: (name.isdigit(), name.casefold()))
+        self.addItems(names)
+        if self.document.project.backend == "native":
+            tip = ("Models in this stage's level pack and common.dat. Placing new copies into a game stage "
+                   "needs .dat stream support and is not available yet.")
+            for row in range(self.count()):
+                self.item(row).setToolTip(tip)
         can_place = self.document.project.backend == "demo"
         self.setDragEnabled(can_place)
         self.setToolTip("Drag a model into the viewport, or double-click to place it at the origin."

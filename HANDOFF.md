@@ -36,8 +36,8 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
 ## Next steps
-1. Editor polish: the status bar keeps "Bowling Lane template loaded." after opening a native stage. The Assets dock lists bare
-   numbers for native stages (`NativeMeshes.names()` returns common.dat root names). Make it list loadable models.
+1. Assets dock (native): lists level + common.dat roots (digits = scoreboard numerals). Placing new models into native
+   stages is not supported yet (see 3).
 2. Deeper node editing: currently only depth-1 children of loaded roots. Add expand-to-children (e.g. individual pins).
 3. Adding/removing geometry: `load` order consumes the `.dat` stream sequentially (see docs/progress/dat.md). An added
    object needs a matching stream entry. Duplicate/clone a node subtree inside the pack (writer support needed).

@@ -129,7 +129,7 @@ Texture blob metadata is `u32 decoded_length, u32 stored_length, u8 codec`. Code
 | 28 | `u32` | Number of stored key records `N`. | **C** |
 | 32 | `i16[N][7]` | Key quaternions and translations. | **C** |
 | `32 + 14*N` | `u8[ceil(N/8)]` | Per-frame visibility bitset. Frame 0 is the low bit of byte 0. | **C** |
-| next +0/+4/+8 | `u32, f32, u8` | Playback frame count, duration, and flag bits. Bit 6 enables visibility updates. Bit 7 is copied into a track runtime flag. | **C**, **?** bit 7 semantics |
+| next +0/+4/+8 | `u32, f32, u8` | Playback frame count, duration, and flag bits. Bit 6 enables visibility updates. In looping playback, bit 7 restarts the track on reaching the last frame. With bit 7 clear, playback can sample the last frame before restarting. | **C** |
 
 Each key consists of quaternion `w,x,y,z` followed by `tx,ty,tz`. Quaternion components convert with `q / 32767`. For a translation component use `min + (max - min) * q / 32767`. Stored keys and playback frame count can differ. The loader supports independent playback state and a secondary track reference.
 
@@ -159,7 +159,7 @@ A common sound entry uses the generic blob wrapper. The 26-byte header consists 
 | 2 | 16-bit | LZSS compressed μ-law data. | **C** |
 | 3 | 8-bit | LZSS compressed raw 8-bit PCM. | **C** |
 
-The LZSS decoder uses a 4096-byte circular window initialized to spaces and an initial write cursor of `0xFEE`. A flag byte controls up to eight tokens in least-significant-bit order. A set bit copies one literal. A clear bit reads two bytes `a,b`, gives match offset `a | ((b & 0xF0) << 4)` and length `(b & 0x0F) + 3`. The decoder appends copied bytes into the same window, allowing overlapping matches. For 16-bit sound, the game inverts each μ-law byte, extracts the sign bit and class bits 4–6, then adds the class bias to the low-nibble mantissa shifted by `class + 3`. Biases are `0,132,396,924,1980,4092,8316,16764`. **C** from `0x43AD30`, `0x43B310`, and the sound decoder at `0x43B4E0`.
+The LZSS decoder uses a 4096-byte circular window. The executable initializes the first 4078 bytes to spaces and sets the initial write cursor to `0xFEE`. A flag byte controls up to eight tokens in least-significant-bit order. A set bit copies one literal. A clear bit reads two bytes `a,b`, gives match offset `a | ((b & 0xF0) << 4)` and length `(b & 0x0F) + 3`. The decoder appends copied bytes into the same window, allowing overlapping matches. For 16-bit sound, the game inverts each μ-law byte, extracts the sign bit and class bits 4–6, then adds the class bias to the low-nibble mantissa shifted by `class + 3`. Biases are `0,132,396,924,1980,4092,8316,16764`. **C** from `0x43AD30`, `0x43B310`, and the sound decoder at `0x43B4E0`.
 
 ## Executable entry points
 
@@ -202,7 +202,7 @@ All six levels share the same stream and resource formats despite the difference
 PYTHONPATH=tools .venv/bin/python -m hbtools.dat info research/original/level1.dat
 PYTHONPATH=tools .venv/bin/python -m hbtools.dat list research/original/level1.dat --all
 PYTHONPATH=tools .venv/bin/python -m hbtools.dat export research/original/level1.dat -o research/export/level1.glb
-PYTHONPATH=tools .venv/bin/python -m hbtools.dat export research/original/level1.dat --object real_ball -o research/export/ball.glb
+PYTHONPATH=tools .venv/bin/python -m hbtools.dat export research/original/level1.dat --object laine_one -o research/export/lane.glb
 PYTHONPATH=tools .venv/bin/python -m unittest discover -s tests -p test_dat_roundtrip.py -v
 .venv/bin/python tools/re/pe_inspect.py --string level1.dat
 .venv/bin/python tools/re/pe_inspect.py --disasm 0x458b00 --size 0x175

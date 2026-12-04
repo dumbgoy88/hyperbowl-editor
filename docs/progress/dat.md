@@ -11,9 +11,11 @@
 
 - `docs/format-dat.md` records field offsets and confidence labels, executable addresses, and a comparison of the retail packs. `tests/test_dat_roundtrip.py` checks all seven original byte streams and verifies that edits to the graph and an RGBA image survive serialization.
 
+- Final verification passed on the original disc files and the local copies. The Level 1 PNG is a Blender render at 880×540. The GLB validator reported zero errors and warnings after the material edits.
+
 ## In progress
 
-- Final verification of the Level 1 export and PNG after refining the material mapping.
+- DAT reverse engineering and the requested export are complete. In-game testing of modified packs belongs to the editor integration.
 
 ## Next
 

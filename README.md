@@ -1,57 +1,159 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# hyperbowl_editor
+# HyperBowl Editor
 
+**The first level editor for HyperBowl, a 1999 arcade bowling game, plus a one-command way to play it on Linux.**
+Move the castle, rebuild the lane, drop a stone tower in front of the pins, and bowl on it in the real game a
+minute later.
 
-## Run the desktop editor
+![The editor with HyperBowl's Classic lane open and the pin rack selected](docs/images/editor.jpg)
 
-From the repository root on Linux:
+## Wait, what's HyperBowl?
+
+HyperBowl is bowling as arcade spectacle. It debuted in **1999 at the Sony Metreon in San Francisco** as an arcade
+attraction, where you steered with a **real bowling ball** used as a giant trackball. The studio behind it, spun
+off from Sony Development, became **Hyper Entertainment**, which brought the game home as *HyperBowl Arcade
+Edition* for Windows (2001–2002).
+
+You don't just throw the ball and watch. **You drive it the whole way down**, pushing it forward with the mouse and
+steering it around whatever each lane throws at you, with **a clock ticking on every roll**.
+
+| Lane | What you're up against |
+|---|---|
+| **Classic** | Bowling as you know it, inside a stone castle under a galaxy sky. Beat the clock to the pins. |
+| **Pins of Rome** | Roll around ancient artifacts and down the ruins of a Roman aqueduct, past crumbling walls and "pesky flowers". |
+| **Yosemite** | Over the river and through the woods, with real flowing water. |
+| **High Seas** | A lane on a **rocking ship**, with **cannonballs** in play. |
+| **San Francisco 2099** | A future SF with **cable cars**, and a hill so steep the manual has a tip just for reaching the top. |
+| **Tokyo** | The Tokyo Tower, Ginza, highway traffic, and a **bullet train** crossing the bridge. |
+
+The game was never meant to be modded. Its lanes live in an undocumented binary format (IZware GameExchange,
+compiled into `levelN.dat` packs) plus encrypted scene scripts. In over 25 years nobody had published a way to read
+them, let alone change them. This project does both.
+
+---
+
+## Quick start (Linux, no experience needed)
+
+You need an internet connection and about 2 GB of free disk space. Everything happens in a terminal, but you
+only type two things.
+
+**1. Get this project.** Click the green **Code** button at the top of this page, then **Download ZIP**, and unzip
+it somewhere (your home folder is fine). *Or*, if you have git: `git clone https://github.com/dumbgoy88/hyperbowl-editor.git`
+
+**2. Open a terminal in that folder.** In most file managers: right-click inside the folder and choose
+*Open in Terminal*. Then type:
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-PYTHONPATH=editor:tools .venv/bin/python -m hbeditor
+./install.sh
 ```
 
-The editor starts with a procedural lane, ten pins, and a ball. Drag an asset into the viewport or double-click it to place it at the origin. Select items in the Outliner or click them in the viewport. Use Ctrl or Shift to extend the selection, Ctrl+D to duplicate, and Ctrl+Z to undo. The Properties dock and Stage Script share the same undo history.
+The installer then does everything on its own:
 
-- **Navigate** with Alt + left drag to orbit, middle drag to pan, and the wheel to zoom. Hold the right mouse button and use WASD to fly. Q and E descend and ascend. Press F in the viewport to frame the selection or Home to frame the stage.
-- **Transform** with the Move, Rotate, and Scale handles. Enable Snap or hold Shift during a drag. The view supports textured, solid, and wireframe rendering.
-- **Save Project** writes a `.hbproj` with the stage text, camera, selection, and dock layout. Open a saved project from the menu or pass its path to `python -m hbeditor`.
-- **Open Game Stage** takes the original game's Data folder and a stage slot. Use the *installed* Data folder
-  (`~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data`) or the disc copy.
-- **Install & Play** validates the stage, backs up every Data file it will replace, writes the stage script and
-  (if you changed geometry or textures) `levelN.dat`, then launches the game. **Game → Restore Originals** puts the
-  backed-up files back. Set paths under **File → Preferences**.
+1. **Checks** for Wine (it runs Windows games on Linux) and a few small tools. If any are missing, it shows the
+   exact command for your distro (Ubuntu/Mint/Pop!_OS, Debian, Fedora, Arch/CachyOS/Manjaro, openSUSE) and offers to
+   run it. Say yes and type your password.
+2. **Downloads the game** (about 600 MB) from the [Internet Archive](https://archive.org/details/hyperbowl-arcade-edition)
+   and the DRM-free executable from [Raymonf/HyperBowl-unpacked](https://github.com/Raymonf/HyperBowl-unpacked). It
+   checks both against known-good fingerprints, so a broken or tampered download is caught.
+3. **Installs** it into `~/Games/Hyperbowl` in its own private Wine folder. Your other Wine games aren't touched.
+4. **Sets up the editor** (it downloads Qt for Python, about 300 MB, once).
+5. **Adds "HyperBowl" and "HyperBowl Editor" to your app menu.**
 
-### Editing a real stage
+**3. Play.** Open **HyperBowl** from your app menu. Move the mouse **forward** to roll and **left/right** to steer.
+The arrow keys change ball sensitivity, and ESC pauses or quits.
 
-Everything below was checked in the real game (see `docs/progress/ingame.md`).
+> **Already have the CD image?** `./install.sh --iso /path/to/HyperBowl.iso` skips the download.
+> Other options: `./install.sh --help`.
 
-- **Move level geometry.** The Outliner's *Level geometry* group lists the stage's parts (towers, lane, walls, pin
-  rack…). Click one (or click it in the viewport) and use the Move/Rotate/Scale handles or type values in Properties.
-  Moved pins keep their physics and scoring.
-- **Edit single pieces.** Properties → *Expand into parts* splits a group (e.g. the pin rack into ten pins).
+### If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `Permission denied` when running `./install.sh` | Run `chmod +x install.sh run-editor.sh`, then try again. |
+| Arch-based distro: `wine` not found when installing packages | Enable the `[multilib]` section in `/etc/pacman.conf`, run `sudo pacman -Syu`, then `./install.sh` again. |
+| Download stopped halfway | Just run `./install.sh` again. It resumes. |
+| Black screen or wrong size in fullscreen | Play in a window instead: `HB_WINDOWED=1 ~/Games/Hyperbowl/play-hyperbowl.sh` |
+| Start over from scratch | Delete `~/Games/Hyperbowl` and run `./install.sh` again. |
+
+---
+
+## The editor
+
+Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
+
+1. **File → Open Game Stage** → keep the suggested folder → pick a lane (e.g. *Classic*).
+2. **Look around:** Alt + left-drag to orbit, middle-drag to pan, the wheel to zoom. Hold the right mouse button and
+   use WASD to fly (Q/E down/up). **F** frames the selection.
+3. **Change something:** click a tower and drag the arrows, or use **Add → Box** and put it on the lane.
+4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
+   **Game → Restore Originals** puts everything back.
+
+Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file.
+
+### What you can do
+
+Everything below was checked in the real game, not just in the editor ([test log](docs/progress/ingame.md)).
+
+- **Move level geometry.** The Outliner's *Level geometry* group lists the lane's parts (towers, lane, walls, pin
+  rack…). Click one, or click it in the 3D view, and use the Move/Rotate/Scale handles, or type values in
+  Properties. Moved pins keep their physics and scoring.
+- **Edit single pieces.** Properties → *Expand into parts* splits a group, e.g. the pin rack into ten pins.
   *Collapse to parent* merges it back (only while none of its parts are moved).
-- **Add objects.** Ctrl+D duplicates the selected part; the copy appears in place and is selected so you can drag it
-  out. Copies render and collide in-game. Delete removes copies (original level geometry can't be deleted, because
-  the game's scripts refer to it by name).
-- **Add shapes.** The *Add* menu puts a box, ramp, plane or cylinder at the camera's focus point (Ctrl+Shift+B / R /
-  P / Y). Properties → *Shape* sets its kind, size in world units and material. Shapes are solid in-game.
-- **Swap textures.** Selecting a part lists its textures in Properties; *Replace…* imports any image (resized to the
-  original texture's size), *Revert* undoes it. Materials shared by every stage (common.dat) aren't editable here.
-- **Tune gameplay.** The *Stage Settings* tab (next to Properties) lists the stage's tuning values with plain names:
-  roll time, trackball force, ball speed, gutters, gravity/bounciness/friction… Values the stage doesn't set show
-  *common*; editing one adds an override, ↺ removes it. Values marked `*` are inferred and not yet verified in-game.
-- **Game objects.** Selecting an object in the Outliner (Pin1, Bowling_Ball…) shows its object, placement and physics
-  lines together with readable names. *Show in viewport* selects the level node the object sits on.
-- Everything is undoable and lands in the *Stage Script* view too. Save Project (`.hbproj`) keeps all edits,
-  including imported textures.
+- **Duplicate anything.** Ctrl+D copies the selected part in place and selects the copy so you can drag it out.
+  Copies render, and **the ball collides with them**. Delete removes copies. Original geometry can't be deleted
+  because the game's scripts refer to it by name.
+- **Build new shapes.** The *Add* menu puts a **box, ramp, plane or cylinder** where you're looking (Ctrl+Shift+B /
+  R / P / Y). Properties → *Shape* sets its size in world units and its material. Shapes are solid in-game.
+- **Swap textures.** Selecting a part lists its textures in Properties. *Replace…* imports any image (resized to the
+  original texture's size), and *Revert* undoes it.
+- **Tune the lane.** The *Stage Settings* tab (next to Properties) has the roll time limit, trackball force, ball
+  speed, gutters, gravity, bounciness and friction. Values marked `*` are educated guesses that haven't been
+  confirmed in-game yet.
+- **Game objects.** Select Pin1, Bowling_Ball and so on in the Outliner to see their object, placement and physics
+  settings with readable names. *Show in viewport* jumps to where they sit in the level.
 
-The viewport asks Qt for OpenGL 3.3 core. On systems without a usable context, the script, Outliner, and Properties remain available.
+The 3D view needs OpenGL 3.3 (any GPU from the last decade). Without it, the script, Outliner and Properties still work.
 
-```sh
-QT_QPA_PLATFORM=offscreen PYTHONPATH=editor:tools .venv/bin/python -m pytest -q tests/test_hbeditor.py
-```
+---
 
-The rendering test skips when Qt cannot create a GL context. See [the editor handoff](docs/progress/editor.md) for the format adapters and remaining integration work.
+## What's planned
+
+**Done:** all game formats read and written byte for byte · 3D editor · moving, splitting and duplicating level
+geometry · new shapes (box, ramp, plane, cylinder) · texture swapping · gameplay tuning · one-click install & play
+with automatic backups · one-command Linux install.
+
+**Next:**
+1. **Import 3D models** (glTF/GLB and OBJ, the formats every 3D tool exports) as solid, textured level pieces,
+   plus a model library to reuse them across lanes.
+2. **"Edit in Blender"**: send a piece of the lane to Blender, edit it, and it comes back on save.
+3. **Find the engine's limits**: draw distance, maximum level size and a triangle budget, so the editor can warn you
+   before the game chokes.
+
+**Later:** move, delete and extrude individual vertices and faces in the editor · UV and vertex-colour tools ·
+bowling-specific helpers (lane templates, ball-path preview, gutter zones) · verifying the remaining `*` settings.
+
+The detailed roadmap is in [`docs/PLAN-models-geometry.md`](docs/PLAN-models-geometry.md).
+
+---
+
+## For developers
+
+- **Format specs:** [`docs/format-dat.md`](docs/format-dat.md) (level packs), [`docs/format-scene.md`](docs/format-scene.md)
+  (scene scripts), [`docs/format-misc.md`](docs/format-misc.md) (images, recordings, fonts, GX text).
+- **Python tools:** `tools/hbtools` (`python -m hbtools.dat|scene|misc …`, run with `PYTHONPATH=tools`). Editor:
+  `editor/hbeditor`.
+- **Tests:** `.venv/bin/python -m pytest -q tests/`. The tests that compare against real game files run when the
+  game is installed (or `HB_DATA` points at its `Data` folder).
+- **Picking up the work:** start with [`HANDOFF.md`](HANDOFF.md).
+
+## Credits
+
+- **Hyper Entertainment** made HyperBowl. **Technicat** keeps it alive with a licensed Unity remake and also
+  distributes the original Arcade Edition ([itch.io](https://technicat.itch.io/hyperbowl)).
+- **Raymonf** made the [DRM-free executable](https://github.com/Raymonf/HyperBowl-unpacked) that lets the game run on modern systems.
+- The **Internet Archive** preserves the [CD image](https://archive.org/details/hyperbowl-arcade-edition).
+- Built with Claude and Codex.
+
+This repository contains **no game files**. HyperBowl is a trademark of Hyper Management Inc. This is an unofficial fan
+project.

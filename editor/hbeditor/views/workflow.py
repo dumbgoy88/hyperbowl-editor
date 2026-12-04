@@ -1,4 +1,5 @@
 """File dialogs, preferences, and explicit game installation actions."""
+import os
 from pathlib import Path
 import subprocess
 
@@ -13,7 +14,8 @@ from ..io.project import atomic_write, load_project, save_project
 from ..model.backend import BACKENDS, Project, STAGE_FILE_NAMES
 from ..model.demo import template
 
-GAME_ROOT = Path.home() / "Games" / "Hyperbowl"
+# install.sh records the game folder; run-editor.sh exports it as HB_GAME_ROOT.
+GAME_ROOT = Path(os.environ.get("HB_GAME_ROOT") or Path.home() / "Games" / "Hyperbowl").expanduser()
 GAME_DATA = GAME_ROOT / "prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data"
 LAUNCHER = GAME_ROOT / "play-hyperbowl.sh"
 BUTTON = QMessageBox.StandardButton

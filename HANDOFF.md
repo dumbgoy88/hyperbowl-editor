@@ -64,6 +64,13 @@ Do next, in order:
    Re-arm the Codex usage watcher (it stops tasks at 98% of the 5 h window; the script was in the old session's
    scratchpad. Recreate it: parse `rate_limits.primary.used_percent` from the newest `~/.codex/sessions/**/*.jsonl`).
 
+## Player install (2026-12-03)
+`install.sh` (repo root) installs the game for Linux users: archive.org ISO + Raymonf's exe (SHA-256 pinned), extracted
+to `~/Games/Hyperbowl`, Wine prefix via `tools/linux/play-hyperbowl.sh --install-only`, menu entries, editor venv via
+`run-editor.sh --setup-only`. Tested end to end into a throwaway folder: gamescope fullscreen and `HB_WINDOWED=1` both
+boot to the attract screen. `run-editor.sh` bootstraps `.venv` and exports `HB_GAME_ROOT` (read by `views/workflow.py`).
+The repo is PUBLIC: never commit game files (ISO, Data, exe, screenshots of raw assets beyond docs/images/editor.jpg).
+
 ## Next steps (history)
 0. Roadmap for imports/geometry: `docs/PLAN-models-geometry.md` (reviewed). Done: grid, M1 mesh writer (`hbtools/build.py`),
    in-game cube (test 7), primitives in the Add menu (`NodePrimitive`, test 8 partial). Next: redo test 8 clearly, then M4 glTF/OBJ import.

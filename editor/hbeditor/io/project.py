@@ -1,4 +1,5 @@
 """Versioned project storage. Native source line endings are preserved."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import Any
 
 from ..model.backend import BACKENDS, Project
 from ..model.native_nodes import NodeEdit
+from ..model.native_textures import TextureEdit
 from ..model.stage import Stage
 
 
@@ -35,6 +37,9 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
             for e in project.node_edits
         ],
         "expanded_nodes": list(project.expanded_nodes),
+        "texture_edits": [
+            {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
+        ],
     }
     atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
@@ -63,5 +68,10 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
     expanded = payload.get("expanded_nodes", [])
     if not isinstance(expanded, list) or not all(isinstance(p, str) for p in expanded):
         raise ValueError("Invalid expanded_nodes in project")
+    try:
+        textures = tuple(TextureEdit(str(t["material"]), base64.b64decode(t["png"], validate=True))
+                         for t in payload.get("texture_edits", []))
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Invalid texture edits in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
-                   tuple(expanded)), state
+                   tuple(expanded), textures), state

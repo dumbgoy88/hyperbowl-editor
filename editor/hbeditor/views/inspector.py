@@ -1,6 +1,8 @@
 """Typed, schema-driven Properties dock."""
 from collections.abc import Callable
 
+import numpy as np
+
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -31,7 +33,7 @@ class Inspector(QScrollArea):
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
         if nodes and not selected:
             signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits,
-                         self.document.project.expanded_nodes)
+                         self.document.project.expanded_nodes, self.document.project.texture_edits)
             if signature != self.signature:
                 self.signature = signature
                 self.node_panel(nodes)
@@ -233,7 +235,67 @@ class Inspector(QScrollArea):
                 collapse.setEnabled(self.document.can_collapse(key))
                 collapse.clicked.connect(lambda: self.document.collapse_node(key))
                 layout.addWidget(collapse)
+        if len(nodes) == 1:
+            self.texture_section(layout, next(iter(nodes)))
         layout.addStretch()
+
+    def texture_section(self, layout: QVBoxLayout, key: str) -> None:
+        """Thumbnails of this node's level-owned textures with Replace/Revert."""
+        lister = getattr(self.document.provider, "node_materials", None)
+        materials = lister(key) if lister else []
+        if not materials:
+            return
+        from PySide6.QtGui import QImage, QPixmap
+        from PySide6.QtWidgets import QFileDialog
+
+        from ..model.native_textures import image_texture, preview
+
+        heading = QLabel(f"Textures ({len(materials)})")
+        heading.setObjectName("propertyTitle")
+        layout.addWidget(heading)
+        edits = {edit.material: edit for edit in self.document.project.texture_edits}
+        for name, material in materials:
+            edit = edits.get(name)
+            try:
+                pixels = preview(edit.png, material) if edit else image_texture(material).mipmaps()[0]
+            except Exception:  # undecodable texture: still allow replacing it
+                pixels = None
+            row = QHBoxLayout()
+            thumb = QLabel()
+            thumb.setFixedSize(48, 48)
+            if pixels is not None:
+                rgba = np.ascontiguousarray(pixels)
+                image = QImage(rgba.data, rgba.shape[1], rgba.shape[0], rgba.shape[1] * 4, QImage.Format.Format_RGBA8888)
+                thumb.setPixmap(QPixmap.fromImage(image.copy()).scaled(48, 48))
+            row.addWidget(thumb)
+            texture = image_texture(material)
+            label = QLabel(f"{name}{'  •' if edit else ''}\n{texture.width}×{texture.height}")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            row.addWidget(label, 1)
+            replace_button = QPushButton("Replace…")
+
+            def choose(_=False, material_name=name) -> None:
+                path, _ = QFileDialog.getOpenFileName(self, f"Replace {material_name}", "",
+                                                      "Images (*.png *.jpg *.jpeg *.bmp *.tga *.webp)")
+                if not path:
+                    return
+                try:
+                    from io import BytesIO
+
+                    from PIL import Image
+                    buffer = BytesIO()
+                    Image.open(path).convert("RGBA").save(buffer, "PNG")
+                    self.document.set_texture(material_name, buffer.getvalue(), f"Replace {material_name}")
+                except Exception as error:  # report bad files instead of crashing the editor
+                    self.report_error(f"Could not load {path}: {error}")
+
+            replace_button.clicked.connect(choose)
+            row.addWidget(replace_button)
+            if edit:
+                revert = QPushButton("Revert")
+                revert.clicked.connect(lambda _=False, n=name: self.document.set_texture(n, None, f"Revert {n}"))
+                row.addWidget(revert)
+            layout.addLayout(row)
 
     @staticmethod
     def decimal(value: float) -> QDoubleSpinBox:

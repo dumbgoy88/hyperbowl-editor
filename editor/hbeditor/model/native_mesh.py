@@ -46,7 +46,39 @@ class NativeMeshes:
         self.roots.update((node.name.casefold(), node) for node in pack.roots)
         self.triangulate = triangulate
         self.converted: dict[str, tuple[Mesh, ...]] = {}
-        self.material = lru_cache(maxsize=None)(material_surface)
+        self.texture_edits: tuple = ()
+        self.material = lru_cache(maxsize=None)(self.surface)
+
+    def surface(self, material):
+        override = next((e for e in self.texture_edits if material is not None and e.material == material.name), None)
+        if override is not None and material.name in self.owned_materials():
+            from .native_textures import preview
+            return preview(override.png, material), tuple(np.clip(material.colors[0, :3], 0, 1))
+        return material_surface(material)
+
+    def owned_materials(self) -> dict:
+        if not hasattr(self, "_owned"):
+            from .native_textures import level_materials
+            self._owned = level_materials(self.pack)
+        return self._owned
+
+    def set_texture_edits(self, edits: tuple) -> bool:
+        """Returns True when cached meshes were dropped (the renderer must re-upload)."""
+        if edits == self.texture_edits:
+            return False
+        self.texture_edits = edits
+        self.converted.clear()
+        self.material.cache_clear()
+        return True
+
+    def node_materials(self, key: str) -> list[tuple[str, object]]:
+        """(material name, Material) for level-owned textured materials used under a node."""
+        from .native_textures import materials_in
+        entry = self._nodes.get(key)
+        if not entry:
+            return []
+        owned = self.owned_materials()
+        return [(name, owned[name]) for name in materials_in(entry[1]) if name in owned]
 
     def names(self) -> tuple[str, ...]:
         return tuple(root.name for root in self.roots.values())

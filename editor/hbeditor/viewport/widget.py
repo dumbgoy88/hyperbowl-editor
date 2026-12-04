@@ -73,9 +73,17 @@ class GLViewport(QOpenGLWidget):
         self.fly_timer = QTimer(self, interval=16)
         self.fly_timer.timeout.connect(self.fly_step)
         document.reset.connect(self.reset_view)
+        document.textures_changed.connect(self.reload_buffers)
         document.changed.connect(self.refresh)
         document.selection_changed.connect(self.update)
         self.refresh()
+
+    def reload_buffers(self) -> None:
+        if self.renderer:
+            self.makeCurrent()
+            self.renderer.reset()
+            self.doneCurrent()
+        self.update()
 
     def reset_view(self) -> None:
         if self.renderer:

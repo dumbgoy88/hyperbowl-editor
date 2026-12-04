@@ -48,6 +48,7 @@ class Change(QUndoCommand):
 class Document(QObject):
     changed = Signal()
     reset = Signal()
+    textures_changed = Signal()
     selection_changed = Signal()
 
     def __init__(self, project: Project, parent: QObject | None = None) -> None:
@@ -56,6 +57,7 @@ class Document(QObject):
         self.selection: set[str] = set()
         self.undo = QUndoStack(self)
         self.provider = self.backend.mesh_provider(project)
+        self.sync_textures()
 
     @property
     def backend(self):
@@ -70,6 +72,7 @@ class Document(QObject):
         self.project = project
         self.selection = set()
         self.provider = provider
+        self.sync_textures()
         self.undo.clear()
         self.reset.emit()
         self.changed.emit()
@@ -82,6 +85,7 @@ class Document(QObject):
 
     def apply(self, project: Project, selected: set[str]) -> None:
         self.project = project
+        self.sync_textures()
         next_selection = selected & self.selectable_ids()
         selection_changed = self.selection != next_selection
         self.selection = next_selection
@@ -99,6 +103,21 @@ class Document(QObject):
     def node_items(self) -> dict:
         nodes = getattr(self.provider, "node_items", None)
         return nodes(self.stage, self.project.expanded_nodes) if nodes else {}
+
+    def sync_textures(self) -> None:
+        setter = getattr(self.provider, "set_texture_edits", None)
+        if setter and setter(self.project.texture_edits):
+            self.textures_changed.emit()
+
+    def set_texture(self, material: str, png: bytes | None, label: str) -> None:
+        """Replace (png bytes) or revert (None) a level material's texture."""
+        from ..model.native_textures import TextureEdit
+        edits = {edit.material: edit for edit in self.project.texture_edits}
+        if png is None:
+            edits.pop(material, None)
+        else:
+            edits[material] = TextureEdit(material, png)
+        self.change(replace(self.project, texture_edits=tuple(edits[k] for k in sorted(edits))), label)
 
     def can_expand(self, key: str) -> bool:
         item = self.node_items().get(key)

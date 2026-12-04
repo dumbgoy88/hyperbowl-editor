@@ -117,3 +117,38 @@ def test_project_file_keeps_expansion(document, tmp_path):
     save_project(path, document.project, {})
     loaded, _ = load_project(path)
     assert loaded.expanded_nodes == document.project.expanded_nodes
+
+
+def red_png():
+    from io import BytesIO
+    from PIL import Image
+    buffer = BytesIO()
+    Image.new("RGBA", (16, 16), (255, 0, 0, 255)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_texture_replace_export_undo_and_project_file(document, tmp_path):
+    lane_key = next(k for k, v in document.node_items().items() if v.label == "lain")
+    names = [name for name, _ in document.provider.node_materials(lane_key)]
+    assert "a_wood_regalley_v1v1" in names
+    seen = []
+    document.textures_changed.connect(lambda: seen.append(1))
+    document.set_texture("a_wood_regalley_v1v1", red_png(), "Replace")
+    assert seen, "viewport is told to re-upload textures"
+    files = BACKENDS["native"].export(document.project)
+    from hbtools.dat import parse_dat, read_dat
+    from hbeditor.model.native_textures import image_texture, level_materials
+    pack = parse_dat(files["level1.dat"], common=read_dat(document.project.data_dir / "common.dat"))
+    pixels = image_texture(level_materials(pack)["a_wood_regalley_v1v1"]).mipmaps()[0]
+    assert pixels[..., 0].min() == 255 and pixels[..., 2].max() == 0
+
+    path = tmp_path / "t.hbproj"
+    save_project(path, document.project, {})
+    assert load_project(path)[0].texture_edits == document.project.texture_edits
+
+    document.undo.undo()
+    assert document.project.texture_edits == ()
+    assert "level1.dat" not in BACKENDS["native"].export(document.project)
+    document.undo.redo()
+    document.set_texture("a_wood_regalley_v1v1", None, "Revert")
+    assert document.project.texture_edits == ()

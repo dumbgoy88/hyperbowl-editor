@@ -8,6 +8,7 @@ from .demo import DemoMeshes, template
 from .meshes import MeshProvider
 from .native_mesh import open_pack
 from .native_nodes import NodeEdit
+from .native_textures import TextureEdit
 from .schema import SCHEMA
 from .stage import Diagnostic, Stage
 
@@ -27,6 +28,8 @@ class Project:
     node_edits: tuple[NodeEdit, ...] = ()
     # Node paths shown as their children instead of as one piece (see native_nodes.editable_nodes).
     expanded_nodes: tuple[str, ...] = ()
+    # Replaced textures of level-owned materials (see native_textures.py).
+    texture_edits: tuple[TextureEdit, ...] = ()
 
 
 class ProjectBackend(Protocol):
@@ -114,7 +117,7 @@ class NativeBackend:
         if not project.script_name:
             raise ValueError("Open a native stage before exporting its encoded script")
         files = {project.script_name: native_scene.encode(project.stage.text)}
-        if project.node_edits:
+        if project.node_edits or project.texture_edits:
             files.update(export_level(project))
         return files
 
@@ -132,6 +135,8 @@ def export_level(project: Project) -> dict[str, bytes]:
         raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
     pack = dat.read_dat(level, common=common)
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
+    from .native_textures import apply_texture_edits
+    apply_texture_edits(pack, project.texture_edits)
     return {level.name: pack.to_bytes()}
 
 

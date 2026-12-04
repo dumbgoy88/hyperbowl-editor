@@ -42,7 +42,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
    Geometry-less nodes draw script-placed models (placement -> object -> load -> common.dat root), e.g. real pins.
 3. Adding/removing geometry: `load` order consumes the `.dat` stream sequentially (see docs/progress/dat.md). An added
    object needs a matching stream entry. Duplicate/clone a node subtree inside the pack (writer support needed).
-4. Texture replacement UI (`Texture.replace_mipmaps` works in-game, test 1).
+4. ~~Texture replacement UI~~ done: inspector Textures section (Replace…/Revert), level-owned materials only.
 5. Script-side gameplay objects (`object`/`placement`/`physics`) in the inspector with real field names (`scene.FIELDS`).
 
 ## Conventions

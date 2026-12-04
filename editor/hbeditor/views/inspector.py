@@ -30,7 +30,8 @@ class Inspector(QScrollArea):
         selected = [record for record in self.document.stage.records if record.id in self.document.selection]
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
         if nodes and not selected:
-            signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits)
+            signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits,
+                         self.document.project.expanded_nodes)
             if signature != self.signature:
                 self.signature = signature
                 self.node_panel(nodes)
@@ -218,6 +219,20 @@ class Inspector(QScrollArea):
         reset.clicked.connect(lambda: self.document.set_node_edits(
             {item.path: NodeEdit(item.path, item.pivot) for item in nodes.values()}, "Reset transform"))
         layout.addWidget(reset)
+        if len(nodes) == 1:
+            key = next(iter(nodes))
+            expand = QPushButton("Expand into parts")
+            expand.setToolTip("Edit this node's children separately (e.g. single pins). "
+                              "Unavailable while the node itself is moved: reset it first.")
+            expand.setEnabled(self.document.can_expand(key))
+            expand.clicked.connect(lambda: self.document.expand_node(key))
+            layout.addWidget(expand)
+            if self.document.parent_path(key):
+                collapse = QPushButton("Collapse to parent")
+                collapse.setToolTip("Edit the parent as one piece again. Unavailable while a sibling part is moved.")
+                collapse.setEnabled(self.document.can_collapse(key))
+                collapse.clicked.connect(lambda: self.document.collapse_node(key))
+                layout.addWidget(collapse)
         layout.addStretch()
 
     @staticmethod

@@ -69,7 +69,9 @@ class Outliner(QTreeWidget):
                     parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                     self.groups[index, group] = parent
                     for key, node in nodes.items():
-                        item = QTreeWidgetItem(parent, [node.label + ("  •" if node.path in edited else "")])
+                        depth = node.path.count("/") - 1
+                        text = "   " * depth + ("› " if depth else "") + node.label
+                        item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
                         self.items[key] = item

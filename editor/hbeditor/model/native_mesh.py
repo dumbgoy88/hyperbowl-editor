@@ -49,13 +49,19 @@ class NativeMeshes:
     def names(self) -> tuple[str, ...]:
         return tuple(root.name for root in self.roots.values())
 
-    def node_items(self, stage) -> dict:
-        """'node:<path>' -> NodeItem for every editable child of this stage's loaded level roots."""
+    def node_items(self, stage, expanded=()) -> dict:
+        """'node:<path>' -> NodeItem for every editable node of this stage's loaded level roots."""
         roots = tuple(applicable_roots(stage))
-        if roots != self._nodes_key:
-            self._nodes_key = roots
-            self._nodes = {NODE_PREFIX + path: entry for path, entry in editable_nodes(self.pack, roots).items()}
+        key = (roots, tuple(sorted(expanded)))
+        if key != self._nodes_key:
+            self._nodes_key = key
+            self._nodes = {NODE_PREFIX + path: entry
+                           for path, entry in editable_nodes(self.pack, roots, expanded).items()}
         return {key: entry[0] for key, entry in self._nodes.items()}
+
+    def node_has_children(self, key: str) -> bool:
+        entry = self._nodes.get(key)
+        return bool(entry) and any(child is not None for child in entry[1].children)
 
     def node_roots(self) -> set[str]:
         return {entry[0].root.casefold() for entry in self._nodes.values()}

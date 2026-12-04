@@ -98,7 +98,51 @@ class Document(QObject):
     # Native .dat nodes ---------------------------------------------------------------------
     def node_items(self) -> dict:
         nodes = getattr(self.provider, "node_items", None)
-        return nodes(self.stage) if nodes else {}
+        return nodes(self.stage, self.project.expanded_nodes) if nodes else {}
+
+    def can_expand(self, key: str) -> bool:
+        item = self.node_items().get(key)
+        edited = {edit.path for edit in self.project.node_edits}
+        return bool(item) and item.path not in edited and self.provider.node_has_children(key)
+
+    def expand_node(self, key: str) -> None:
+        """Show a node as its children. Refused for an edited node (edits must stay on disjoint subtrees)."""
+        if not self.can_expand(key):
+            return
+        path = self.node_items()[key].path
+        project = replace(self.project, expanded_nodes=tuple(sorted({*self.project.expanded_nodes, path})))
+        children = {k for k, v in self._items_for(project).items() if v.path.startswith(path + "/")}
+        self.change(project, f"Expand {self.node_label(key)}", children)
+
+    def parent_path(self, key: str) -> str | None:
+        item = self.node_items().get(key)
+        if not item or item.path.count("/") < 2:
+            return None
+        return item.path.rsplit("/", 1)[0]
+
+    def can_collapse(self, key: str) -> bool:
+        parent = self.parent_path(key)
+        if parent is None:
+            return False
+        return not any(edit.path.startswith(parent + "/") and not edit_is_default(self, edit)
+                       for edit in self.project.node_edits)
+
+    def collapse_node(self, key: str) -> None:
+        """Show a node's parent as one piece again (refused while any child under it is edited)."""
+        if not self.can_collapse(key):
+            return
+        parent = self.parent_path(key)
+        project = replace(
+            self.project,
+            expanded_nodes=tuple(p for p in self.project.expanded_nodes if not (p == parent or p.startswith(parent + "/"))),
+            node_edits=tuple(e for e in self.project.node_edits if not e.path.startswith(parent + "/")),
+        )
+        selected = {k for k, v in self._items_for(project).items() if v.path == parent}
+        self.change(project, "Collapse", selected)
+
+    def _items_for(self, project) -> dict:
+        nodes = getattr(self.provider, "node_items", None)
+        return nodes(project.stage, project.expanded_nodes) if nodes else {}
 
     def instances(self) -> tuple[Instance, ...]:
         """Script instances, with native level roots replaced by their editable child nodes."""
@@ -200,3 +244,9 @@ def preserve_endings(before: str, after: str) -> str:
             ending = endings.get(old, "") if kind in ("equal", "replace") and old < old_end else default
             updated[index] += ending
     return "\n".join(updated)
+
+
+def edit_is_default(document: "Document", edit: NodeEdit) -> bool:
+    from ..model.native_nodes import is_default
+    item = next((i for i in document.node_items().values() if i.path == edit.path), None)
+    return item is not None and is_default(item, edit)

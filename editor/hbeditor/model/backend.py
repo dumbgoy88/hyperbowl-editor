@@ -25,6 +25,8 @@ class Project:
     script_name: str | None = None
     # Native .dat node transforms (absolute instance poses), see model/native_nodes.py.
     node_edits: tuple[NodeEdit, ...] = ()
+    # Node paths shown as their children instead of as one piece (see native_nodes.editable_nodes).
+    expanded_nodes: tuple[str, ...] = ()
 
 
 class ProjectBackend(Protocol):
@@ -129,7 +131,7 @@ def export_level(project: Project) -> dict[str, bytes]:
     if level is None:
         raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
     pack = dat.read_dat(level, common=common)
-    apply_edits(pack, applicable_roots(project.stage), project.node_edits)
+    apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
     return {level.name: pack.to_bytes()}
 
 

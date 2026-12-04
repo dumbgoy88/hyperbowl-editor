@@ -34,6 +34,7 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
             {"path": e.path, "position": e.position, "rotation": e.rotation, "scale": e.scale}
             for e in project.node_edits
         ],
+        "expanded_nodes": list(project.expanded_nodes),
     }
     atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
@@ -59,4 +60,8 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
         )
     except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid node edits in project: {error}") from error
-    return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits), state
+    expanded = payload.get("expanded_nodes", [])
+    if not isinstance(expanded, list) or not all(isinstance(p, str) for p in expanded):
+        raise ValueError("Invalid expanded_nodes in project")
+    return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
+                   tuple(expanded)), state

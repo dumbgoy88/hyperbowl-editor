@@ -59,26 +59,54 @@ def applicable_roots(stage) -> list[str]:
     return names
 
 
-def editable_nodes(pack, root_names) -> dict[str, tuple]:
-    """path -> (NodeItem, node, parent_world). Only level-pack roots are editable (common.dat is shared)."""
+def editable_nodes(pack, root_names, expanded=()) -> dict[str, tuple]:
+    """path -> (NodeItem, node, parent_world). Only level-pack roots are editable (common.dat is shared).
+
+    The editable frontier starts at the direct children of each loaded root. A path in `expanded` is
+    replaced by its own children (paths "<root>/<i>/<j>..."). Pivots and parent matrices always come
+    from the unedited pack; callers keep edits on disjoint subtrees (see Document.expand_node).
+    """
     wanted = {name.casefold() for name in root_names}
+    expanded = set(expanded)
     result = {}
+
+    def visit(node, path, parent_world):
+        world = parent_world @ np.asarray(node.matrix, np.float64)
+        children = [(i, c) for i, c in enumerate(node.children) if c is not None]
+        if path in expanded and children:
+            for index, child in children:
+                visit(child, f"{path}/{index}", world)
+            return
+        bounds = subtree_bounds(node, world)
+        # Groups like the pin rack hold no level geometry (pins come from common.dat) but must
+        # stay editable: pivot at the node's world origin.
+        centre = world[:3, 3] if bounds is None else (bounds[0] + bounds[1]) / 2
+        item = NodeItem(path, node.name, path.split("/", 1)[0], tuple(float(v) for v in centre))
+        result[path] = (item, node, parent_world)
+
     for root in pack.roots:
         if root.name.casefold() not in wanted:
             continue
-        parent_world = np.asarray(root.matrix, np.float64)
+        root_world = np.asarray(root.matrix, np.float64)
         for index, child in enumerate(root.children):
-            if child is None:
-                continue
-            world = parent_world @ np.asarray(child.matrix, np.float64)
-            bounds = subtree_bounds(child, world)
-            # Groups like the pin rack hold no level geometry (pins come from common.dat) but must
-            # stay editable: pivot at the node's world origin.
-            centre = world[:3, 3] if bounds is None else (bounds[0] + bounds[1]) / 2
-            pivot = tuple(float(v) for v in centre)
-            item = NodeItem(f"{root.name}/{index}", child.name, root.name, pivot)
-            result[item.path] = (item, child, parent_world)
+            if child is not None:
+                visit(child, f"{root.name}/{index}", root_world)
     return result
+
+
+def has_children(pack, path: str) -> bool:
+    node = find(pack, path)
+    return node is not None and any(c is not None for c in node.children)
+
+
+def find(pack, path: str):
+    root_name, *indices = path.split("/")
+    node = next((r for r in pack.roots if r.name == root_name), None)
+    for index in indices:
+        if node is None or int(index) >= len(node.children):
+            return None
+        node = node.children[int(index)]
+    return node
 
 
 def subtree_bounds(node, world: np.ndarray):
@@ -110,9 +138,9 @@ def delta_matrix(item: NodeItem, edit: NodeEdit) -> np.ndarray:
     return pose_matrix(edit.position, edit.rotation, edit.scale) @ shift
 
 
-def apply_edits(pack, root_names, edits) -> int:
+def apply_edits(pack, root_names, edits, expanded=()) -> int:
     """Rewrite edited nodes' local matrices in place. Returns the number of nodes changed."""
-    nodes = editable_nodes(pack, root_names)
+    nodes = editable_nodes(pack, root_names, expanded)
     changed = 0
     for edit in edits:
         if edit.path not in nodes:

@@ -76,3 +76,44 @@ def test_project_file_keeps_node_edits(document, tmp_path):
     assert loaded.node_edits == document.project.node_edits
     digest = lambda files: hashlib.sha256(files["level1.dat"]).hexdigest()  # noqa: E731
     assert digest(BACKENDS["native"].export(loaded)) == digest(BACKENDS["native"].export(document.project))
+
+
+def test_expand_move_single_pin_and_collapse_rules(document):
+    rack_key, rack = pin_rack(document)
+    assert document.can_expand(rack_key)
+    document.expand_node(rack_key)
+    items = document.node_items()
+    assert rack_key not in items
+    pins = {item.label: (key, item) for key, item in items.items() if item.path.startswith(rack.path + "/")}
+    assert {f"p_pin_{n}" for n in range(1, 11)} <= set(pins)
+    assert document.selection == {key for key, _ in pins.values()}, "expanding selects the parts"
+
+    key, pin = pins["p_pin_10"]
+    x, y, z = pin.pivot
+    document.set_node_edits({pin.path: NodeEdit(pin.path, (x, y, z + 2))}, "Move pin")
+    assert not document.can_collapse(key), "collapse is refused while a part is moved"
+
+    files = BACKENDS["native"].export(document.project)
+    from hbtools.dat import parse_dat, read_dat
+    common = read_dat(document.project.data_dir / "common.dat")
+    nodes = {n.name: n for n in parse_dat(files["level1.dat"], common=common).walk()}
+    assert nodes["p_pin_10"].matrix[2, 3] == pytest.approx(2.0, abs=1e-4)   # was 0
+    assert nodes["p_pin_1"].matrix[2, 3] == pytest.approx(-1.0, abs=0.05)   # untouched
+    assert nodes["a_pin_1_10"].matrix[0, 3] == pytest.approx(0.0, abs=1e-4)  # rack untouched
+
+    document.undo.undo()  # un-move
+    assert document.can_collapse(key)
+    document.collapse_node(key)
+    assert rack_key in document.node_items()
+    document.undo.undo()  # un-collapse
+    document.undo.undo()  # un-expand
+    assert document.project.expanded_nodes == ()
+
+
+def test_project_file_keeps_expansion(document, tmp_path):
+    rack_key, _ = pin_rack(document)
+    document.expand_node(rack_key)
+    path = tmp_path / "stage.hbproj"
+    save_project(path, document.project, {})
+    loaded, _ = load_project(path)
+    assert loaded.expanded_nodes == document.project.expanded_nodes

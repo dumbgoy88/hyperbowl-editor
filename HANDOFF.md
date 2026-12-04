@@ -81,7 +81,7 @@ Do next, in order:
    plus `scene_physics`. Verified in-game: `bowl_time`, `trackball_force`. The others are still marked `*` (inferred).
 
 ## Conventions
-- Branch `main` (GitHub: dumbgoy88/hyperbowl-editor, private). Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
+- Branch `main` (GitHub: dumbgoy88/hyperbowl-editor, public; never commit game files). Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
 - Each delegated task keeps a running log at `docs/progress/<task>.md`: done / in progress / next / gotchas.
 - Commit trailers: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 

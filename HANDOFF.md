@@ -35,7 +35,36 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Six stage slots are hard-coded in the exe. Custom stages **replace** a slot. A 7th slot would need an exe patch.
 - Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
-## Next steps
+## RESUME HERE (session ended 2026-12-03 ~22:30 EST)
+
+State: everything committed on `re/formats`, the working tree is clean, the installed game Data is pristine (verified with
+`cmp` against `research/original/`), and no editor, game or watchdog process is running.
+Before working: start `tools/watchdog.py --min-available 6` in the background, and run tests under the
+`systemd-run ... MemoryMax=3G` cap (see Resource safety). Suite: 50 passed, 1 skipped (GL).
+
+Do next, in order:
+1. **Redo in-game test 8 clearly.** Same as `docs/progress/ingame.md` test 8, but give the ramp a contrasting
+   level material (e.g. `a_grass_reg_v1v1`, green) and capture a burst right after `gametest.py roll 45 -30`.
+   Pass = the ball visibly climbs the ramp. Restore with `io.install.restore_files`, then `cmp`.
+2. **M2: new materials/textures** in `tools/hbtools/build.py`: `make_material(template, name, rgba|color)`. Clone a
+   retail level `Material` + its `Texture` (keeps unknown legacy fields), set the name, `Texture.replace_mipmaps` with a
+   power-of-two ≤256 RGBA image plus mips. New resources get IDs automatically on first write (the writer's `ref`).
+3. **M4: importers** (no heavy deps, numpy + Pillow): `tools/hbtools/importers.py` with `load_obj` (v/vt/vn/f/usemtl,
+   MTL `map_Kd`/`Kd`) and `load_gltf` (.gltf/.glb, accessors, node transforms, `baseColorTexture`/`baseColorFactor`).
+   Output: positions, CCW faces, per-corner UVs/normals, per-face material index, materials (name, RGBA image or
+   colour). Up-axis + scale options. One mesh with per-face materials if it fits u16, else split into several object
+   nodes under a cloned retail GROUP node.
+   Editor: a `NodeImport` entry in the same ordered `Project.node_copies` list as `NodeCopy`/`NodePrimitive`
+   (apply in `native_nodes.apply_copies`, serialize in `io/project.py` with the source bytes base64-embedded).
+   Menu: File → Import model….
+   Test asset without Blender: export a real textured node with `python -m hbtools.dat export` (e.g. Tokyo's
+   `tokyo_tower` from level6.dat) to GLB, then import it into Classic. Verify in-game (render + collide).
+4. Codex (usage resets 00:36 EST): engine limits from the exe (far clip / draw distance, coordinate clamps, octree
+   limits), plan Part 1 step 4. Use `gpt-6.2-sol` high. Brief it to commit often and log to `docs/progress/limits.md`.
+   Re-arm the Codex usage watcher (it stops tasks at 98% of the 5 h window; the script was in the old session's
+   scratchpad. Recreate it: parse `rate_limits.primary.used_percent` from the newest `~/.codex/sessions/**/*.jsonl`).
+
+## Next steps (history)
 0. Roadmap for imports/geometry: `docs/PLAN-models-geometry.md` (reviewed). Done: grid, M1 mesh writer (`hbtools/build.py`),
    in-game cube (test 7), primitives in the Add menu (`NodePrimitive`, test 8 partial). Next: redo test 8 clearly, then M4 glTF/OBJ import.
 1. Assets dock (native): lists level + common.dat roots (digits = scoreboard numerals). Placing new models into native

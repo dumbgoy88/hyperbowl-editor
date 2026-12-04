@@ -85,13 +85,20 @@ class Workflow(QObject):
         folder = QFileDialog.getExistingDirectory(self.window, "Select HyperBowl Data folder", str(self.target))
         if not folder:
             return
-        stages = [f"{index}   {name}" for index, name in enumerate(STAGE_FILE_NAMES, 1)]
-        choice, ok = QInputDialog.getItem(self.window, "Open game stage", "Stage file", stages, 0, False)
+        # In-game lane names, in the order of the shipped script files (STAGE_FILE_NAMES).
+        lanes = ("Classic", "Pins of Rome", "Yosemite", "High Seas", "San Francisco 2099", "Tokyo")
+        stages = [f"{lane}   ({name})" for lane, name in zip(lanes, STAGE_FILE_NAMES)]
+        choice, ok = QInputDialog.getItem(self.window, "Open game stage", "Lane", stages, 0, False)
         if ok and self.confirm_discard():
             try:
                 project = BACKENDS["native"].open_stage(Path(folder), stages.index(choice) + 1)
                 self.replace(project)
-                self.window.note(f"Opened {project.script_name}. Use Save Project to keep an editable copy.")
+                from ..model.pristine import original
+                note = f"Opened {project.script_name}. Use Save Project to keep an editable copy."
+                if original(Path(folder), project.script_name) or original(
+                        Path(folder), f"level{project.stage.scene_index}.dat"):
+                    note += " This folder holds an installed edit; the editor reads the backed-up originals."
+                self.window.note(note)
             except (OSError, ValueError) as error:
                 self.fail(error)
 

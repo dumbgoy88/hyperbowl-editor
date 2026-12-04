@@ -44,7 +44,8 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
    meshes. It renders and collides in-game (tests 4-5). Delete removes duplicates only. Still open: placing models
    from *other* packs/common.dat, deleting original geometry (scripts reference node names), and brand-new meshes.
 4. ~~Texture replacement UI~~ done: inspector Textures section (Replace…/Revert), level-owned materials only.
-5. Script-side gameplay objects (`object`/`placement`/`physics`) in the inspector with real field names (`scene.FIELDS`).
+5. ~~Game objects in the inspector~~ done (`model/objects.py`): one view per object (object/placement/physics/behaviour
+   lines), Class dropdown, model-index resolution, friendly labels (`schema.LABELS`), Show in viewport (`Document.reveal_object`).
 6. ~~Stage Settings dock~~ done (`model/settings.py`, `views/settings.py`): labelled `parameter`s with common inheritance,
    plus `scene_physics`. Verified in-game: `bowl_time`, `trackball_force`. The others are still marked `*` (inferred).
 

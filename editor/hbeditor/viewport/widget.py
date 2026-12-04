@@ -1,0 +1,349 @@
+"""Qt viewport wiring for the camera, renderer and editing controls."""
+from math import radians, tan
+
+import numpy as np
+from OpenGL import GL as gl
+from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF, QSurfaceFormat
+from PySide6.QtOpenGLWidgets import QOpenGLWidget
+from PySide6.QtWidgets import QLabel, QStackedLayout, QWidget
+
+from ..commands.document import Document
+from ..model.meshes import Instance, instances
+from .camera import FOV, Camera, transform, unit
+from .gizmo import COLORS, Drag, handles, hit_test
+from .renderer import Renderer
+
+ASSET_MIME = "application/x-hbeditor-model"
+BUTTON = Qt.MouseButton
+MOD = Qt.KeyboardModifier
+KEY = Qt.Key
+FLY_KEYS = {KEY.Key_W, KEY.Key_A, KEY.Key_S, KEY.Key_D, KEY.Key_Q, KEY.Key_E, KEY.Key_Shift}
+
+
+def surface_format() -> QSurfaceFormat:
+    spec = QSurfaceFormat()
+    spec.setRenderableType(QSurfaceFormat.RenderableType.OpenGL)
+    spec.setProfile(QSurfaceFormat.OpenGLContextProfile.CoreProfile)
+    spec.setVersion(3, 3)
+    spec.setDepthBufferSize(24)
+    return spec
+
+
+class GLViewport(QOpenGLWidget):
+    unavailable = Signal(str)
+
+    def __init__(self, document: Document) -> None:
+        super().__init__()
+        self.setFormat(surface_format())
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMouseTracking(True)
+        self.setAcceptDrops(True)
+        self.setMinimumSize(320, 235)
+        self.document = document
+        self.camera = Camera()
+        self.mode = "Textured"
+        self.tool = "Move"
+        self.snap = False
+        self.renderer: Renderer | None = None
+        self.items: tuple[Instance, ...] = ()
+        self.drag: Drag | None = None
+        self.previous = QPointF()
+        self.navigation = ""
+        self.keys: set[int] = set()
+        self.fly_timer = QTimer(self, interval=16)
+        self.fly_timer.timeout.connect(self.fly_step)
+        document.reset.connect(self.reset_view)
+        document.changed.connect(self.refresh)
+        document.selection_changed.connect(self.update)
+        self.refresh()
+
+    def reset_view(self) -> None:
+        if self.renderer:
+            self.makeCurrent()
+            self.renderer.reset()
+            self.doneCurrent()
+        self.camera = Camera()
+        self.drag = None
+
+    def refresh(self) -> None:
+        self.items = instances(self.document.stage)
+        self.drag = None
+        self.update()
+
+    def initializeGL(self) -> None:
+        try:
+            if self.context().isOpenGLES() or self.context().format().version() < (3, 3):
+                raise RuntimeError("OpenGL 3.3 core is required for the 3D view.")
+            self.renderer = Renderer()
+            self.context().aboutToBeDestroyed.connect(self.release_gl)
+        except Exception as error:
+            QTimer.singleShot(0, lambda message=str(error): self.unavailable.emit(message))
+
+    def release_gl(self) -> None:
+        if self.renderer:
+            self.makeCurrent()
+            self.renderer.close()
+            self.renderer = None
+            self.doneCurrent()
+
+    def view_matrix(self) -> np.ndarray:
+        return self.camera.matrix(max(1, self.width()) / max(1, self.height()))
+
+    def paintGL(self) -> None:
+        if self.renderer is None:
+            return
+        ratio = self.devicePixelRatioF()
+        gl.glViewport(0, 0, round(self.width() * ratio), round(self.height() * ratio))
+        items = self.items if not self.drag else tuple(self.drag.preview.get(item.id, item) for item in self.items)
+        matrix = self.view_matrix()
+        self.renderer.draw(matrix, items, self.document.provider, self.document.selection, self.mode)
+        self.paint_overlay(matrix)
+
+    def project(self, point: np.ndarray, matrix: np.ndarray) -> QPointF | None:
+        clip = matrix @ np.append(point, 1.)
+        if clip[3] <= .01:
+            return None
+        x, y = clip[:2] / clip[3]
+        return QPointF((x + 1) * self.width() / 2, (1 - y) * self.height() / 2)
+
+    def gizmo(self) -> tuple[tuple[Instance, ...], np.ndarray, float]:
+        selected = tuple(item for item in self.items
+                         if item.id in self.document.selection and item.transformable)
+        if not selected:
+            return (), np.zeros(3), 0.
+        positions = [self.drag.preview.get(item.id, item).position if self.drag else item.position
+                     for item in selected]
+        center = np.mean(positions, axis=0)
+        distance = np.linalg.norm(center - self.camera.eye)
+        size = 2 * max(.10, distance) * tan(radians(FOV / 2)) * 64 / max(1, self.height())
+        return selected, center, size
+
+    def paint_overlay(self, matrix: np.ndarray) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setFont(QFont("Sans Serif", 9))
+        painter.setPen(QColor("#b8c9d8"))
+        painter.drawText(14, 23, "Perspective")
+        if not any(self.document.provider.names()):
+            painter.drawText(14, 43, "Mesh pack provider unavailable")
+        selected, center, size = self.gizmo()
+        if selected:
+            paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
+            for axis, points in paths.items():
+                color = QColor(COLORS[axis])
+                painter.setPen(QPen(color, 2.5))
+                painter.drawPolyline(QPolygonF(points))
+                if self.tool == "Scale":
+                    p = points[-1]
+                    painter.fillRect(QRectF(p.x()-4, p.y()-4, 8, 8), color)
+                elif self.tool == "Move":
+                    tip, base = points[-1], points[0]
+                    direction = unit(np.array((tip.x()-base.x(), tip.y()-base.y())))
+                    normal = np.array((-direction[1], direction[0]))
+                    sides = [-10 * direction + side * 4 * normal for side in (-1, 1)]
+                    painter.setBrush(color)
+                    painter.drawPolygon(QPolygonF([tip, *(tip + QPointF(*side) for side in sides)]))
+        right, up, _ = self.camera.basis
+        origin = QPointF(self.width() - 45, self.height() - 39)
+        for axis, label in enumerate("XYZ"):
+            color = QColor(COLORS[axis])
+            painter.setPen(QPen(color, 2))
+            end = origin + QPointF(right[axis] * 22, -up[axis] * 22)
+            painter.drawLine(origin, end)
+            painter.drawText(end + QPointF(3, -3), label)
+        painter.end()
+
+    def pick(self, position: QPointF) -> str | None:
+        if not self.renderer:
+            return None
+        self.makeCurrent()
+        try:
+            ratio = self.devicePixelRatioF()
+            return self.renderer.pick(int(position.x() * ratio), int(position.y() * ratio),
+                                      round(self.width() * ratio), round(self.height() * ratio),
+                                      self.defaultFramebufferObject(), self.view_matrix(),
+                                      self.items, self.document.provider)
+        finally:
+            self.doneCurrent()
+
+    def mousePressEvent(self, event) -> None:
+        self.setFocus()
+        self.previous = event.position()
+        if event.button() == BUTTON.RightButton:
+            self.navigation = "Fly"
+            self.fly_timer.start()
+        elif event.button() == BUTTON.MiddleButton:
+            self.navigation = "Pan"
+        elif event.button() == BUTTON.LeftButton and event.modifiers() & MOD.AltModifier:
+            self.navigation = "Orbit"
+        elif event.button() == BUTTON.LeftButton:
+            selected, center, size = self.gizmo()
+            if selected:
+                matrix = self.view_matrix()
+                paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
+                axis = hit_test(paths, event.position())
+                if axis is not None:
+                    self.drag = Drag(self.tool, axis, event.position(), center, size, selected, {})
+                    return
+            pick = self.pick(event.position())
+            current = {pick} if pick else set()
+            if event.modifiers() & (MOD.ControlModifier | MOD.ShiftModifier):
+                current = self.document.selection ^ current
+            self.document.select(current)
+        if self.navigation:
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event) -> None:
+        point = event.position()
+        delta = point - self.previous
+        self.previous = point
+        if self.drag:
+            matrix = self.view_matrix()
+            self.drag.update(point, lambda p: self.project(p, matrix),
+                             self.snap or bool(event.modifiers() & MOD.ShiftModifier))
+        elif self.navigation == "Pan":
+            self.camera.pan(delta.x(), delta.y(), self.height())
+        elif self.navigation:
+            self.camera.turn(delta.x(), delta.y(), self.navigation == "Fly")
+        else:
+            return
+        self.update()
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self.drag and event.button() == BUTTON.LeftButton:
+            drag, self.drag = self.drag, None
+            edits = {}
+            for record in self.document.stage.records:
+                item = drag.preview.get(record.id)
+                if item is None:
+                    continue
+                field, offset, _ = next(p for p in record.parameters()
+                                        if p[0].name.lower() == drag.attribute)
+                edited = record.with_value(field, offset, getattr(item, drag.attribute))
+                if edited != record:
+                    edits[record.id] = edited
+            self.document.change(self.document.stage.update(edits), f"{drag.mode} selection")
+            self.update()
+        end = {"Orbit": BUTTON.LeftButton, "Pan": BUTTON.MiddleButton, "Fly": BUTTON.RightButton}
+        if end.get(self.navigation) == event.button():
+            self.stop_navigation()
+
+    def stop_navigation(self) -> None:
+        self.navigation = ""
+        self.fly_timer.stop()
+        self.keys.clear()
+        self.unsetCursor()
+
+    def focusOutEvent(self, event) -> None:
+        self.stop_navigation()
+        self.drag = None
+        self.update()
+        super().focusOutEvent(event)
+
+    def wheelEvent(self, event) -> None:
+        self.camera.distance = float(np.clip(self.camera.distance * (.88 ** (event.angleDelta().y() / 120)),
+                                             .06, 5000))
+        self.update()
+
+    def keyPressEvent(self, event) -> None:
+        if self.navigation == "Fly" and event.key() in FLY_KEYS:
+            self.keys.add(event.key())
+        elif event.key() == KEY.Key_Escape and self.drag:
+            self.drag = None
+            self.update()
+        else:
+            super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event) -> None:
+        if not event.isAutoRepeat():
+            self.keys.discard(event.key())
+        super().keyReleaseEvent(event)
+
+    def fly_step(self) -> None:
+        if not self.keys:
+            return
+        right, _, back = self.camera.basis
+        pressed = self.keys.__contains__
+        direction = (int(pressed(KEY.Key_D)) - int(pressed(KEY.Key_A))) * right
+        direction += (int(pressed(KEY.Key_S)) - int(pressed(KEY.Key_W))) * back
+        direction += np.array([0, int(pressed(KEY.Key_E)) - int(pressed(KEY.Key_Q)), 0])
+        self.camera.target += unit(direction) * (.26 if pressed(KEY.Key_Shift) else .10)
+        self.update()
+
+    def frame(self, selected: bool = True) -> None:
+        points = []
+        for item in self.items:
+            if selected and item.id not in self.document.selection:
+                continue
+            matrix = transform(item)
+            for mesh in self.document.provider.meshes(item.model):
+                if not len(mesh.positions):
+                    continue
+                lo, hi = mesh.positions.min(0), mesh.positions.max(0)
+                for x in (lo[0], hi[0]):
+                    for y in (lo[1], hi[1]):
+                        for z in (lo[2], hi[2]):
+                            points.append((matrix @ (x, y, z, 1))[:3])
+        if points:
+            lo, hi = np.min(points, 0), np.max(points, 0)
+            self.camera.target = (lo + hi) / 2
+            aspect = min(1., self.width() / max(1, self.height()))
+            radius = max(float(np.linalg.norm(hi - lo)) / 2, .15)
+            self.camera.distance = radius / (tan(radians(FOV / 2)) * max(aspect, .1)) * 1.15
+            self.update()
+
+    def ground(self, point: QPointF) -> tuple[float, float, float] | None:
+        inverse = np.linalg.inv(self.view_matrix())
+        x, y = 2 * point.x() / max(1, self.width()) - 1, 1 - 2 * point.y() / max(1, self.height())
+        far = inverse @ (x, y, 1, 1)
+        eye = self.camera.eye
+        direction = far[:3] / far[3] - eye
+        if abs(direction[1]) < 1e-8:
+            return None
+        distance = -eye[1] / direction[1]
+        if distance <= 0:
+            return None
+        target = eye + direction * distance
+        if self.snap:
+            target = np.round(target * 4) / 4
+        return float(target[0]), 0., float(target[2])
+
+    def dragEnterEvent(self, event) -> None:
+        if self.document.project.backend == "demo" and event.mimeData().hasFormat(ASSET_MIME):
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event) -> None:
+        if event.mimeData().hasFormat(ASSET_MIME):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event) -> None:
+        if event.mimeData().hasFormat(ASSET_MIME) and (position := self.ground(event.position())) is not None:
+            model = bytes(event.mimeData().data(ASSET_MIME)).decode("utf-8", errors="replace")
+            self.document.place(model, position)
+            event.acceptProposedAction()
+
+
+class Viewport(QWidget):
+    def __init__(self, document: Document) -> None:
+        super().__init__()
+        self.stack = QStackedLayout(self)
+        self.gl = GLViewport(document)
+        self.gl.unavailable.connect(self.fallback)
+        self.message = QLabel()
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.message.setWordWrap(True)
+        self.stack.addWidget(self.gl)
+        self.stack.addWidget(self.message)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        QTimer.singleShot(0, self.check_context)
+
+    def check_context(self) -> None:
+        if not self.gl.isValid():
+            self.fallback("An OpenGL context could not be created.")
+
+    def fallback(self, detail: str) -> None:
+        self.message.setText(f"3D view unavailable\n{detail}\n\nUse the Outliner, Properties and Script panels to edit the stage.")
+        self.stack.setCurrentWidget(self.message)

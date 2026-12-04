@@ -1,0 +1,227 @@
+"""File dialogs, preferences, and explicit game installation actions."""
+from pathlib import Path
+import subprocess
+
+from PySide6.QtCore import QObject, QSettings, QStandardPaths
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
+    QLineEdit, QMessageBox, QPushButton, QWidget,
+)
+
+from ..io.install import install_files, latest_backup, restore_files, targets
+from ..io.project import atomic_write, load_project, save_project
+from ..model.backend import BACKENDS, Project, STAGE_FILE_NAMES
+from ..model.demo import template
+
+GAME_ROOT = Path.home() / "Games" / "Hyperbowl"
+GAME_DATA = GAME_ROOT / "prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data"
+LAUNCHER = GAME_ROOT / "play-hyperbowl.sh"
+BUTTON = QMessageBox.StandardButton
+
+
+class Workflow(QObject):
+    def __init__(self, window) -> None:
+        super().__init__(window)
+        self.window = window
+        self.settings = QSettings()
+        self.path: Path | None = None
+
+    @property
+    def target(self) -> Path:
+        return Path(self.settings.value("game/data", str(GAME_DATA), type=str)).expanduser()
+
+    @property
+    def launcher(self) -> Path:
+        return Path(self.settings.value("game/launcher", str(LAUNCHER), type=str)).expanduser()
+
+    @property
+    def backups(self) -> Path:
+        storage = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+        return Path(storage) / "backups"
+
+    def confirm_discard(self) -> bool:
+        if self.window.document.undo.isClean():
+            return True
+        result = QMessageBox.warning(self.window, "Unsaved changes", "Save changes to this project?",
+                                     BUTTON.Save | BUTTON.Discard | BUTTON.Cancel, BUTTON.Save)
+        return result == BUTTON.Discard or (result == BUTTON.Save and self.save())
+
+    def replace(self, project: Project, path: Path | None = None, state: dict | None = None) -> None:
+        self.path = path
+        self.window.document.open(project)
+        if state:
+            self.window.restore_editor_state(state)
+        self.window.refresh_title()
+
+    def new(self) -> None:
+        if self.confirm_discard():
+            self.replace(Project(template(), "demo"))
+            self.window.note("Created a stage from the Bowling Lane template.")
+
+    def open_project(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(self.window, "Open HyperBowl project", "",
+                                                   "HyperBowl projects (*.hbproj)")
+        if filename:
+            self.open_path(Path(filename))
+
+    def open_path(self, path: Path) -> None:
+        if not self.confirm_discard():
+            return
+        try:
+            project, state = load_project(path)
+            self.replace(project, path, state)
+            self.remember(path)
+            self.window.note(f"Opened {path.name}.")
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    def open_stage(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self.window, "Select HyperBowl Data folder", str(self.target))
+        if not folder:
+            return
+        stages = [f"{index}   {name}" for index, name in enumerate(STAGE_FILE_NAMES, 1)]
+        choice, ok = QInputDialog.getItem(self.window, "Open game stage", "Stage file", stages, 0, False)
+        if ok and self.confirm_discard():
+            try:
+                project = BACKENDS["native"].open_stage(Path(folder), stages.index(choice) + 1)
+                self.replace(project)
+                self.window.note(f"Opened {project.script_name}. Use Save Project to keep an editable copy.")
+            except (OSError, ValueError) as error:
+                self.fail(error)
+
+    def save(self, choose: bool = False) -> bool:
+        path = self.path
+        if path is None or choose:
+            filename, _ = QFileDialog.getSaveFileName(self.window, "Save HyperBowl project", str(path or "Lane.hbproj"),
+                                                       "HyperBowl projects (*.hbproj)")
+            if not filename:
+                return False
+            path = Path(filename)
+            if path.suffix.lower() != ".hbproj":
+                path = path.with_name(path.name + ".hbproj")
+        try:
+            save_project(path, self.window.document.project, self.window.editor_state())
+        except (OSError, ValueError) as error:
+            self.fail(error)
+            return False
+        self.path = path.resolve()
+        self.window.document.undo.setClean()
+        self.remember(self.path)
+        self.window.refresh_title()
+        self.window.note(f"Saved {path.name}.")
+        return True
+
+    def recent(self) -> list[str]:
+        return self.settings.value("project/recent", [], type=list)
+
+    def remember(self, path: Path) -> None:
+        full = str(path.resolve())
+        self.settings.setValue("project/recent", [full, *(p for p in self.recent() if p != full)][:10])
+
+    def outputs(self) -> dict[str, bytes]:
+        if any(issue.severity == "error" for issue in self.window.validate()):
+            raise ValueError("Resolve errors in the Problems panel before exporting.")
+        document = self.window.document
+        return document.backend.export(document.project)
+
+    def export(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self.window, "Export stage files")
+        if not folder:
+            return
+        try:
+            files = self.outputs()
+            paths = targets(Path(folder), files)
+            source = self.window.document.project.data_dir
+            protected = {self.target.resolve()}
+            if source is not None:
+                protected.add(source.resolve())
+            if Path(folder).resolve() in protected:
+                raise ValueError("Use Install & Play to publish to the configured game Data folder.")
+            if any(path.exists() for path in paths.values()) and QMessageBox.question(
+                self.window, "Replace exported files?", "Replace matching files in this export folder?",
+                BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel,
+            ) != BUTTON.Yes:
+                return
+            for name, path in paths.items():
+                atomic_write(path, files[name])
+            self.window.note(f"Exported {', '.join(files)}.")
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    def install(self) -> None:
+        try:
+            document = self.window.document
+            if document.project.backend == "demo":
+                raise ValueError("Open an original game stage to install it. The Bowling Lane template is an editor demo.")
+            files = self.outputs()
+            data_dir, launcher = self.target.resolve(), self.launcher.resolve()
+            targets(data_dir, files)
+            if not launcher.is_file():
+                raise FileNotFoundError(f"Launcher not found: {launcher}")
+            answer = QMessageBox.question(
+                self.window, "Install & Play",
+                f"Back up and install these files in {data_dir}?\n\n" + "\n".join(files),
+                BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel,
+            )
+            if answer != BUTTON.Yes:
+                return
+            backup = install_files(data_dir, files, self.backups)
+            self.window.note(f"Installed stage. Backup saved to {backup}")
+            subprocess.Popen(["bash", str(launcher)], cwd=launcher.parent, start_new_session=True)
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    def restore(self) -> None:
+        try:
+            data_dir = self.target
+            backup = latest_backup(data_dir, self.backups)
+            if backup is None:
+                raise ValueError("No active backups for the configured game Data folder.")
+            answer = QMessageBox.question(self.window, "Restore originals",
+                                          f"Restore files from {backup.name} in {data_dir}?",
+                                          BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel)
+            if answer == BUTTON.Yes:
+                restore_files(data_dir, backup)
+                self.window.note(f"Restored Data files from {backup.name}.")
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    def preferences(self) -> None:
+        window = QDialog(self.window)
+        window.setWindowTitle("Preferences")
+        window.resize(660, 155)
+        form = QFormLayout(window)
+
+        def browse(label: str, value: Path, directory: bool) -> QLineEdit:
+            row = QWidget()
+            layout = QHBoxLayout(row)
+            layout.setContentsMargins(0, 0, 0, 0)
+            field = QLineEdit(str(value))
+            button = QPushButton("Browse…")
+            layout.addWidget(field)
+            layout.addWidget(button)
+            form.addRow(label, row)
+
+            def choose() -> None:
+                path = (QFileDialog.getExistingDirectory(window, label, field.text()) if directory
+                        else QFileDialog.getOpenFileName(window, label, field.text())[0])
+                if path:
+                    field.setText(path)
+
+            button.clicked.connect(choose)
+            return field
+
+        target = browse("Game Data folder", self.target, True)
+        launcher = browse("Game launcher", self.launcher, False)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        form.addRow(buttons)
+        buttons.accepted.connect(window.accept)
+        buttons.rejected.connect(window.reject)
+        if window.exec() and target.text().strip() and launcher.text().strip():
+            self.settings.setValue("game/data", target.text().strip())
+            self.settings.setValue("game/launcher", launcher.text().strip())
+            self.window.note("Updated game paths.")
+
+    def fail(self, error: Exception) -> None:
+        self.window.note(str(error))
+        QMessageBox.warning(self.window, "HyperBowl Level Editor", str(error))

@@ -1,0 +1,50 @@
+"""Versioned project storage. Native source line endings are preserved."""
+import json
+import os
+from pathlib import Path
+import tempfile
+from typing import Any
+
+from ..model.backend import BACKENDS, Project
+from ..model.stage import Stage
+
+
+def atomic_write(path: Path, content: bytes, mode: int | None = None) -> None:
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+            if mode is not None:
+                temp.chmod(mode)
+            stream.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
+    payload = {
+        "version": 1, "backend": project.backend, "scene": project.stage.scene_index,
+        "data_dir": str(project.data_dir) if project.data_dir else None,
+        "script_name": project.script_name, "script": project.stage.text, "editor": state,
+    }
+    atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
+
+
+def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("version") != 1:
+        raise ValueError("Unsupported HyperBowl project version")
+    backend = payload.get("backend")
+    index, script = payload.get("scene"), payload.get("script")
+    script_name, data_dir = payload.get("script_name"), payload.get("data_dir")
+    state = payload.get("editor", {})
+    if (not isinstance(backend, str) or backend not in BACKENDS or type(index) is not int
+            or not 1 <= index <= 6 or not isinstance(script, str) or not isinstance(state, dict)
+            or (data_dir is not None and not isinstance(data_dir, str))
+            or (script_name is not None and not isinstance(script_name, str))):
+        raise ValueError("Invalid HyperBowl project metadata")
+    stage = Stage.parse(script, index)
+    return Project(stage, backend, Path(data_dir) if data_dir else None, script_name), state

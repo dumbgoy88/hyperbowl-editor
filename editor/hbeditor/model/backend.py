@@ -1,0 +1,113 @@
+"""Project and validation boundary for format-specific implementations."""
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from . import native_scene
+from .demo import DemoMeshes, template
+from .meshes import EmptyMeshes, MeshProvider
+from .schema import SCHEMA
+from .stage import Diagnostic, Stage
+
+DEMO_MESHES = DemoMeshes()
+# The shipped filename slots and the runtime scenes differ for 3 through 5.
+STAGE_NAMES = ("RegAlley", "Roman", "Ship", "SanFrancisco", "Forest", "Tokyo")
+STAGE_FILE_NAMES = ("RegAlley", "Roman", "Forest", "Ship", "SanFrancisco", "Tokyo")
+
+
+@dataclass(frozen=True)
+class Project:
+    stage: Stage
+    backend: str
+    data_dir: Path | None = None
+    script_name: str | None = None
+
+
+class ProjectBackend(Protocol):
+    key: str
+
+    def open_stage(self, data_dir: Path, scene_index: int) -> Project: ...
+    def mesh_provider(self, project: Project) -> MeshProvider: ...
+    def validate(self, project: Project) -> tuple[Diagnostic, ...]: ...
+    def export(self, project: Project) -> dict[str, bytes]: ...
+
+
+def local_validation(stage: Stage, demo: bool) -> tuple[Diagnostic, ...]:
+    issues = []
+    entities = set()
+    assets = set(DEMO_MESHES.names()) if demo else set()
+    for line, record in enumerate(stage.lines, 1):
+        tokens = record.tokens
+        if not tokens:
+            continue
+        schema = SCHEMA.get(record.command, ())
+        required = sum(field.width for field in schema)
+        if len(tokens) - 1 < required or (record.command == "entity" and len(tokens) - 1 != required):
+            issues.append(Diagnostic(line, f"{record.command} requires {required} arguments"))
+            continue
+        for field, _, values in record.parameters():
+            try:
+                field.decode(values)
+            except ValueError as error:
+                issues.append(Diagnostic(line, f"{field.name}: {error}"))
+        if record.command != "entity":
+            continue
+        name, model = tokens[1:3]
+        if name in entities:
+            issues.append(Diagnostic(line, f"Duplicate entity name {name!r}"))
+        entities.add(name)
+        if not demo or model not in assets:
+            issues.append(Diagnostic(line, f"Model {model!r} is unavailable"))
+    return tuple(issues)
+
+
+class DemoBackend:
+    key = "demo"
+
+    def open_stage(self, data_dir: Path, scene_index: int) -> Project:
+        return Project(template(), self.key)
+
+    def mesh_provider(self, project: Project) -> MeshProvider:
+        return DEMO_MESHES
+
+    def validate(self, project: Project) -> tuple[Diagnostic, ...]:
+        return local_validation(project.stage, demo=True)
+
+    def export(self, project: Project) -> dict[str, bytes]:
+        return {"demo.stage.txt": project.stage.text.encode("utf-8")}
+
+
+class NativeBackend:
+    key = "native"
+
+    def open_stage(self, data_dir: Path, scene_index: int) -> Project:
+        if not 1 <= scene_index <= len(STAGE_NAMES):
+            raise ValueError("Choose a game scene from 1 to 6")
+        name = f"v5-{STAGE_FILE_NAMES[scene_index - 1]}scene{scene_index}.enc"
+        path = native_scene.find_file(data_dir, name)
+        if path is None:
+            raise FileNotFoundError(f"Missing {name} in {data_dir}")
+        text = native_scene.decode(path.read_bytes())
+        stage = Stage.parse(text, scene_index)
+        for record in stage.records:
+            if record.command == "declare_scene":
+                declared = stage.scene_for(record)
+                if 1 <= declared <= len(STAGE_NAMES):
+                    stage = Stage(stage.lines, declared)
+                break
+        return Project(stage, self.key, data_dir, path.name)
+
+    def mesh_provider(self, project: Project) -> MeshProvider:
+        return EmptyMeshes()
+
+    def validate(self, project: Project) -> tuple[Diagnostic, ...]:
+        diagnostics = native_scene.validate(project.stage.text, project.data_dir)
+        return local_validation(project.stage, demo=False) if diagnostics is None else diagnostics
+
+    def export(self, project: Project) -> dict[str, bytes]:
+        if not project.script_name:
+            raise ValueError("Open a native stage before exporting its encoded script")
+        return {project.script_name: native_scene.encode(project.stage.text)}
+
+
+BACKENDS: dict[str, ProjectBackend] = {"demo": DemoBackend(), "native": NativeBackend()}

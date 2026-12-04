@@ -152,8 +152,9 @@ class MainWindow(QMainWindow):
                 shortcut = QShortcut(QKeySequence(key), viewport)
                 shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
                 shortcut.activated.connect(action.trigger)
+            return action
 
-        view_action("Frame Selection", lambda: viewport.frame(), "F")
+        frame = view_action("Frame Selection", lambda: viewport.frame(), "F")
         view_action("Frame All", lambda: viewport.frame(False), "Home")
         view.addSeparator()
         for label, preset, digit in (("Top", "top", 7), ("Front", "front", 1), ("Side", "side", 3),

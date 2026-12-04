@@ -1,6 +1,8 @@
 """Scene tree and drag source for asset placement."""
 from PySide6.QtCore import QMimeData, QSignalBlocker, Qt
-from PySide6.QtWidgets import QAbstractItemView, QListWidget, QTreeWidget, QTreeWidgetItem
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QAbstractItemView, QLineEdit, QListWidget, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget)
 
 from ..commands.document import Document
 from ..model.backend import STAGE_NAMES
@@ -10,27 +12,73 @@ from ..viewport.widget import ASSET_MIME
 ROLE = Qt.ItemDataRole.UserRole
 
 
-class Outliner(QTreeWidget):
+class Outliner(QWidget):
     def __init__(self, document: Document) -> None:
         super().__init__()
         self.document = document
-        self.setHeaderHidden(True)
-        self.setUniformRowHeights(True)
-        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.setIndentation(15)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Filter…")
+        self.filter.setClearButtonEnabled(True)
+        self.tree = QTreeWidget()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.filter)
+        layout.addWidget(self.tree)
+        self.setFocusProxy(self.tree)
+        shortcut = QShortcut(QKeySequence("Ctrl+F"), self)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.activated.connect(self.filter.setFocus)
+        shortcut.activated.connect(self.filter.selectAll)
+        self.filter.textChanged.connect(self.apply_filter)
+        self.unfiltered_expansion = None
+        self.roots: dict[int, QTreeWidgetItem] = {}
+        self.tree.setHeaderHidden(True)
+        self.tree.setUniformRowHeights(True)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.tree.setIndentation(15)
         self.items: dict[str, QTreeWidgetItem] = {}
         self.groups: dict[tuple[int, str], QTreeWidgetItem] = {}
-        self.itemSelectionChanged.connect(self.selection_from_tree)
-        document.reset.connect(self.groups.clear)
+        self.tree.itemSelectionChanged.connect(self.selection_from_tree)
+        document.reset.connect(self.reset_expansion)
         document.changed.connect(self.refresh)
         document.selection_changed.connect(self.selection_from_document)
         self.refresh()
 
+    def reset_expansion(self) -> None:
+        self.groups.clear()
+        self.unfiltered_expansion = None
+
+    def apply_filter(self, text: str) -> None:
+        query = text.casefold()
+        branches = {**self.roots, **self.groups}
+        if query and self.unfiltered_expansion is None:
+            self.unfiltered_expansion = {key: item.isExpanded() for key, item in branches.items()}
+
+        def visit(item: QTreeWidgetItem) -> bool:
+            child_matches = False
+            for index in range(item.childCount()):
+                if visit(item.child(index)):
+                    child_matches = True
+            matches = child_matches or query in item.text(0).casefold()
+            item.setHidden(not matches)
+            if query and child_matches:
+                item.setExpanded(True)
+            return matches
+
+        for root in self.roots.values():
+            visit(root)
+        if not query and self.unfiltered_expansion is not None:
+            for key, expanded in self.unfiltered_expansion.items():
+                if key in branches:
+                    branches[key].setExpanded(expanded)
+            self.unfiltered_expansion = None
+
     def refresh(self) -> None:
-        scroll = self.verticalScrollBar().value()
+        scroll = self.tree.verticalScrollBar().value()
         expanded = {key: item.isExpanded() for key, item in self.groups.items()}
-        with QSignalBlocker(self):
-            self.clear()
+        with QSignalBlocker(self.tree):
+            self.tree.clear()
+            self.roots.clear()
             self.groups.clear()
             self.items.clear()
             stage = self.document.stage
@@ -42,7 +90,8 @@ class Outliner(QTreeWidget):
                 name = "Bowling Lane" if self.document.project.backend == "demo" else (
                     STAGE_NAMES[index - 1] if 1 <= index <= 6 else "Scene"
                 )
-                root = QTreeWidgetItem(self, [f"{index:02d}  {name}"])
+                root = QTreeWidgetItem(self.tree, [f"{index:02d}  {name}"])
+                self.roots[index] = root
                 root.setFlags(root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 root.setExpanded(True)
                 for group in (*dict.fromkeys(GROUPS.values()), "Other commands"):
@@ -77,13 +126,14 @@ class Outliner(QTreeWidget):
                         self.items[key] = item
                     parent.setExpanded(expanded.get((index, group), True))
             self.selection_from_document()
-            self.verticalScrollBar().setValue(scroll)
+            self.apply_filter(self.filter.text())
+            self.tree.verticalScrollBar().setValue(scroll)
 
     def selection_from_tree(self) -> None:
-        self.document.select({item.data(0, ROLE) for item in self.selectedItems()})
+        self.document.select({item.data(0, ROLE) for item in self.tree.selectedItems()})
 
     def selection_from_document(self) -> None:
-        with QSignalBlocker(self):
+        with QSignalBlocker(self.tree):
             for record_id, item in self.items.items():
                 selected = record_id in self.document.selection
                 if selected:
@@ -91,8 +141,8 @@ class Outliner(QTreeWidget):
                 item.setSelected(selected)
             if len(self.document.selection) == 1:
                 item = self.items.get(next(iter(self.document.selection)))
-                if item:
-                    self.scrollToItem(item, QAbstractItemView.ScrollHint.EnsureVisible)
+                if item and not item.isHidden():
+                    self.tree.scrollToItem(item, QAbstractItemView.ScrollHint.EnsureVisible)
 
 
 class Assets(QListWidget):

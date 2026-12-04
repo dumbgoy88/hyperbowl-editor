@@ -67,3 +67,25 @@ def test_placed_models_resolves_placement_object_load_chain():
     common = "object Pin1 CPin 101 102 108 2 1 0 1 1 3 0 2\nload real_PIN 101 -1 1 none -1 0 ; comment\n"
     stage = "placement Pin1 1 -1 PIN_1 0 0\nplacement Ghost 1 -1 NOWHERE 0 0\n"
     assert placed_models(stage, common) == {"pin_1": "real_pin"}
+
+
+def test_texture_edit_round_trips_through_the_pack(pack):
+    from io import BytesIO
+    from PIL import Image
+    from hbeditor.model.native_textures import (TextureEdit, apply_texture_edits, image_texture,
+                                                level_materials, materials_in)
+    owned = level_materials(pack)
+    assert "a_wood_regalley_v1v1" in owned
+    assert "real_pin" not in {m.lower() for m in owned}, "common.dat materials are not level-editable"
+    lane = next(n for n in pack.walk() if n.name == "lain")
+    assert "a_wood_regalley_v1v1" in materials_in(lane)
+    png = BytesIO()
+    Image.new("RGBA", (64, 32), (255, 0, 0, 255)).save(png, "PNG")
+    before = image_texture(owned["a_wood_regalley_v1v1"])
+    size, mips = (before.width, before.height), len(before.mipmaps())
+    assert apply_texture_edits(pack, [TextureEdit("a_wood_regalley_v1v1", png.getvalue())]) == 1
+    reparsed = parse_dat(pack.to_bytes(), common=read_dat(DATA / "common.dat"))
+    after = image_texture(level_materials(reparsed)["a_wood_regalley_v1v1"])
+    levels = after.mipmaps()
+    assert (after.width, after.height) == size and len(levels) == mips
+    assert levels[0][..., 0].min() == 255 and levels[0][..., 1].max() == 0

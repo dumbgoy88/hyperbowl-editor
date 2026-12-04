@@ -1,6 +1,6 @@
 # Plan: world-scale grid, model import, geometry editing
 
-Status: **draft for review** (2026-12-03). Nothing here is built yet. Each milestone ends with an in-game check
+Status: **reviewed 2026-12-03**, decisions below. Nothing here is built yet. Each milestone ends with an in-game check
 through `tools/gametest.py`, commits along the way, and an update to `HANDOFF.md`.
 
 ## What we know (measured, not guessed)
@@ -134,7 +134,17 @@ survives save/reopen and Install & Play / Restore.
 Items 1, 2 and 3 can run in parallel. Item 5 gates 6 and 7. Codex tasks get small, separately committed
 milestones, `docs/progress/<task>.md` logs, and the usage watcher (stops Codex at 98%).
 
-## Questions for you
+## Decisions (user review, 2026-12-03)
+
+- Formats: glTF/GLB + OBJ (open, exported by every tool). No direct FBX.
+- The user doesn't know Blender yet. Hence **primitives come before file import**, and the Blender round trip after.
+- Collision: imported and built geometry is **solid by default**. The decorative toggle comes once it's verified in-game.
+- Textures: downscale to ≤ 256 px.
+- **Order:** grid → shared mesh core (M1 writer, M2 materials, M3 in-game cube made as an editor primitive) →
+  **G2-lite primitives** (box, ramp, plane, cylinder with sizing handles) → M4 glTF/OBJ import + model library →
+  G0 Edit in Blender → G1 component editing → G3/G4.
+
+## Questions for you (answered above)
 
 1. **Formats:** is glTF/GLB + OBJ enough, or do you need FBX directly?
 2. **Blender:** do you use it? If yes, G0 (Edit in Blender) is the fastest route to real geometry editing.

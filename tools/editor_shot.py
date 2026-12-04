@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--texture", nargs=2, metavar=("MATERIAL", "IMAGE"))
     parser.add_argument("--record", help="select the first script record with this label")
     parser.add_argument("--frame-all", action="store_true", help="frame the whole stage")
+    parser.add_argument("--add", nargs="+", metavar="KIND", help="add primitives at the camera focus")
     parser.add_argument("--tab", help="raise the dock with this title, e.g. 'Stage Settings'")
     parser.add_argument("--expand", help="expand this node first, then --select one of its parts")
     parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
@@ -63,6 +64,10 @@ def main():
     if args.record:
         record = next(r for r in document.stage.records if r.label == args.record)
         document.select({record.id})
+    if args.add:
+        for i, kind in enumerate(args.add):
+            key = document.add_primitive(kind, (i * 3.5 - 5, 1.0, 8.0), (2., 2., 2.), "a_clay_tone_v1v1")
+        document.select(set())
     if args.frame_all:
         QTimer.singleShot(900, lambda: window.viewport.gl.frame(False))
     if args.tab:

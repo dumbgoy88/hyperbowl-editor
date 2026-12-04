@@ -22,7 +22,7 @@ and the meaning of the polygon flags and the corner's spare `u16`.
 
 ---
 
-## Part 1: world-scale grid (small, do first)
+## Part 1: world-scale grid (small, do first). **Done 2026-12-03** (step 4, engine limits, still open)
 
 **Goal:** the grid covers the whole playable world of any stage, up to whatever the engine can actually draw.
 

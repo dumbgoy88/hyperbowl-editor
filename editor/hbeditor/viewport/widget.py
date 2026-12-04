@@ -10,6 +10,7 @@ from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QLabel, QStackedLayout, QWidget
 
 from ..commands.document import Document
+from ..model.native_nodes import NodeEdit
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
 from .gizmo import COLORS, Drag, handles, hit_test
@@ -85,7 +86,7 @@ class GLViewport(QOpenGLWidget):
         self.drag = None
 
     def refresh(self) -> None:
-        self.items = instances(self.document.stage)
+        self.items = self.document.instances()
         self.drag = None
         self.update()
 
@@ -230,6 +231,14 @@ class GLViewport(QOpenGLWidget):
     def mouseReleaseEvent(self, event) -> None:
         if self.drag and event.button() == BUTTON.LeftButton:
             drag, self.drag = self.drag, None
+            nodes = self.document.node_items()
+            node_edits = {
+                nodes[key].path: NodeEdit(nodes[key].path, item.position, item.rotation, item.scale)
+                for key, item in drag.preview.items() if key in nodes
+            }
+            if node_edits:
+                self.document.set_node_edits(node_edits, f"{drag.mode} selection")
+                self.update()
             edits = {}
             for record in self.document.stage.records:
                 item = drag.preview.get(record.id)
@@ -240,7 +249,8 @@ class GLViewport(QOpenGLWidget):
                 edited = record.with_value(field, offset, getattr(item, drag.attribute))
                 if edited != record:
                     edits[record.id] = edited
-            self.document.change(self.document.stage.update(edits), f"{drag.mode} selection")
+            if edits:
+                self.document.change(self.document.stage.update(edits), f"{drag.mode} selection")
             self.update()
         end = {"Orbit": BUTTON.LeftButton, "Pan": BUTTON.MiddleButton, "Fly": BUTTON.RightButton}
         if end.get(self.navigation) == event.button():

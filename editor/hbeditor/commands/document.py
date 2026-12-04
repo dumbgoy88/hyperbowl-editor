@@ -8,7 +8,8 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from ..model.backend import BACKENDS, Project
 from ..model.demo import entity_line
-from ..model.meshes import Vec3
+from ..model.meshes import Instance, Vec3, instances
+from ..model.native_nodes import NodeEdit
 from ..model.schema import Field, Value
 from ..model.stage import Record, Stage
 
@@ -22,8 +23,8 @@ class Change(QUndoCommand):
                  selected: set[str], merge: int) -> None:
         super().__init__(label)
         self.document = document
-        self.before = document.stage
-        self.after = stage
+        self.before = document.project
+        self.after = replace(document.project, stage=stage) if isinstance(stage, Stage) else stage
         self.before_selection = document.selection
         self.after_selection = selected
         self.merge = merge
@@ -79,19 +80,54 @@ class Document(QObject):
             self.selection = set(ids)
             self.selection_changed.emit()
 
-    def apply(self, stage: Stage, selected: set[str]) -> None:
-        self.project = replace(self.project, stage=stage)
-        next_selection = selected & {record.id for record in stage.records}
+    def apply(self, project: Project, selected: set[str]) -> None:
+        self.project = project
+        next_selection = selected & self.selectable_ids()
         selection_changed = self.selection != next_selection
         self.selection = next_selection
         self.changed.emit()
         if selection_changed:
             self.selection_changed.emit()
 
-    def change(self, stage: Stage, label: str, selected: set[str] | None = None,
+    def change(self, stage: Stage | Project, label: str, selected: set[str] | None = None,
                merge: int = 0) -> None:
-        if stage != self.stage:
-            self.undo.push(Change(self, stage, label, self.selection if selected is None else selected, merge))
+        project = stage if isinstance(stage, Project) else replace(self.project, stage=stage)
+        if project != self.project:
+            self.undo.push(Change(self, project, label, self.selection if selected is None else selected, merge))
+
+    # Native .dat nodes ---------------------------------------------------------------------
+    def node_items(self) -> dict:
+        nodes = getattr(self.provider, "node_items", None)
+        return nodes(self.stage) if nodes else {}
+
+    def instances(self) -> tuple[Instance, ...]:
+        """Script instances, with native level roots replaced by their editable child nodes."""
+        base = instances(self.stage)
+        nodes = self.node_items()
+        if not nodes:
+            return base
+        roots = self.provider.node_roots()
+        kept = tuple(item for item in base if item.model.casefold() not in roots)
+        edits = {edit.path: edit for edit in self.project.node_edits}
+        added = []
+        for key, item in nodes.items():
+            edit = edits.get(item.path)
+            pose = (edit.position, edit.rotation, edit.scale) if edit else (item.pivot, (0., 0., 0.), (1., 1., 1.))
+            added.append(Instance(key, key, *pose, transformable=True))
+        return kept + tuple(added)
+
+    def node_label(self, key: str) -> str:
+        item = self.node_items().get(key)
+        return item.label if item else key
+
+    def selectable_ids(self) -> set[str]:
+        return {record.id for record in self.stage.records} | set(self.node_items())
+
+    def set_node_edits(self, edits: dict, label: str) -> None:
+        """edits: path -> NodeEdit (replaces any previous edit of that node)."""
+        merged = {edit.path: edit for edit in self.project.node_edits}
+        merged.update(edits)
+        self.change(replace(self.project, node_edits=tuple(merged[k] for k in sorted(merged))), label)
 
     def script(self, text: str, merge: int = 0) -> None:
         if normalized(self.stage.text) == text:

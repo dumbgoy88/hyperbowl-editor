@@ -6,6 +6,7 @@ import tempfile
 from typing import Any
 
 from ..model.backend import BACKENDS, Project
+from ..model.native_nodes import NodeEdit
 from ..model.stage import Stage
 
 
@@ -29,6 +30,10 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
         "version": 1, "backend": project.backend, "scene": project.stage.scene_index,
         "data_dir": str(project.data_dir) if project.data_dir else None,
         "script_name": project.script_name, "script": project.stage.text, "editor": state,
+        "node_edits": [
+            {"path": e.path, "position": e.position, "rotation": e.rotation, "scale": e.scale}
+            for e in project.node_edits
+        ],
     }
     atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
@@ -47,4 +52,11 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
             or (script_name is not None and not isinstance(script_name, str))):
         raise ValueError("Invalid HyperBowl project metadata")
     stage = Stage.parse(script, index)
-    return Project(stage, backend, Path(data_dir) if data_dir else None, script_name), state
+    try:
+        edits = tuple(
+            NodeEdit(str(e["path"]), *(tuple(float(v) for v in e[k])[:3] for k in ("position", "rotation", "scale")))
+            for e in payload.get("node_edits", [])
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Invalid node edits in project: {error}") from error
+    return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits), state

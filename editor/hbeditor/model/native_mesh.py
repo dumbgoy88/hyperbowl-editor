@@ -6,7 +6,10 @@ from pathlib import Path
 import numpy as np
 
 from .meshes import EmptyMeshes, Mesh, MeshProvider, game_to_editor
+from .native_nodes import applicable_roots, editable_nodes
 from .native_scene import find_file
+
+NODE_PREFIX = "node:"
 
 
 def open_pack(directory: Path | None, scene_index: int) -> MeshProvider:
@@ -32,6 +35,9 @@ def open_pack(directory: Path | None, scene_index: int) -> MeshProvider:
 
 class NativeMeshes:
     def __init__(self, pack, triangulate) -> None:
+        self.pack = pack
+        self._nodes_key = None
+        self._nodes: dict = {}
         self.roots = {}
         if pack.common:
             self.roots.update((node.name.casefold(), node) for node in pack.common.roots)
@@ -43,7 +49,32 @@ class NativeMeshes:
     def names(self) -> tuple[str, ...]:
         return tuple(root.name for root in self.roots.values())
 
+    def node_items(self, stage) -> dict:
+        """'node:<path>' -> NodeItem for every editable child of this stage's loaded level roots."""
+        roots = tuple(applicable_roots(stage))
+        if roots != self._nodes_key:
+            self._nodes_key = roots
+            self._nodes = {NODE_PREFIX + path: entry for path, entry in editable_nodes(self.pack, roots).items()}
+        return {key: entry[0] for key, entry in self._nodes.items()}
+
+    def node_roots(self) -> set[str]:
+        return {entry[0].root.casefold() for entry in self._nodes.values()}
+
+    def node_meshes(self, key: str) -> tuple[Mesh, ...]:
+        item, node, parent_world = self._nodes[key]
+        shift = np.identity(4)
+        shift[:3, 3] = -np.asarray(item.pivot)
+        batches = defaultdict(list)
+        for mesh, matrix in geometry(node, shift @ parent_world):
+            self.add_mesh(batches, mesh, matrix)
+        meshes = tuple(self.batch(material, parts) for material, parts in batches.items())
+        return meshes or (marker_cube(),)
+
     def meshes(self, name: str) -> tuple[Mesh, ...]:
+        if name.startswith(NODE_PREFIX):
+            if name not in self.converted and name in self._nodes:
+                self.converted[name] = self.node_meshes(name)
+            return self.converted.get(name, ())
         key = name.casefold()
         if key not in self.converted and key in self.roots:
             batches = defaultdict(list)
@@ -115,3 +146,21 @@ def material_surface(material) -> tuple[np.ndarray | None, tuple[float, float, f
         except (DatError, IndexError):
             pass
     return None, color
+
+
+def marker_cube(half: float = .35) -> Mesh:
+    """Pickable stand-in for nodes whose geometry lives elsewhere (e.g. the pin rack, pins in common.dat)."""
+    corners = np.array([[x, y, z] for x in (-half, half) for y in (-half, half) for z in (-half, half)], np.float32)
+    faces = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+    positions, normals, indices = [], [], []
+    for face in faces:
+        quad = corners[list(face)]
+        normal = np.cross(quad[1] - quad[0], quad[2] - quad[0])
+        normal /= np.linalg.norm(normal)
+        base = len(positions)
+        positions.extend(quad)
+        normals.extend([normal] * 4)
+        indices.extend((base, base + 1, base + 2, base, base + 2, base + 3))
+    return Mesh(np.asarray(positions, np.float32), np.asarray(indices, np.uint32),
+                np.zeros((len(positions), 2), np.float32), np.asarray(normals, np.float32),
+                None, (1., .55, .1))

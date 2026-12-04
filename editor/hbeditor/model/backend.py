@@ -7,6 +7,7 @@ from . import native_scene
 from .demo import DemoMeshes, template
 from .meshes import MeshProvider
 from .native_mesh import open_pack
+from .native_nodes import NodeEdit
 from .schema import SCHEMA
 from .stage import Diagnostic, Stage
 
@@ -22,6 +23,8 @@ class Project:
     backend: str
     data_dir: Path | None = None
     script_name: str | None = None
+    # Native .dat node transforms (absolute instance poses), see model/native_nodes.py.
+    node_edits: tuple[NodeEdit, ...] = ()
 
 
 class ProjectBackend(Protocol):
@@ -108,7 +111,26 @@ class NativeBackend:
     def export(self, project: Project) -> dict[str, bytes]:
         if not project.script_name:
             raise ValueError("Open a native stage before exporting its encoded script")
-        return {project.script_name: native_scene.encode(project.stage.text)}
+        files = {project.script_name: native_scene.encode(project.stage.text)}
+        if project.node_edits:
+            files.update(export_level(project))
+        return files
+
+
+def export_level(project: Project) -> dict[str, bytes]:
+    """Apply node edits to a fresh read of the original levelN.dat (verified in-game, test 2)."""
+    from hbtools import dat
+
+    from .native_nodes import applicable_roots, apply_edits
+
+    scene = project.stage.scene_index
+    level = native_scene.find_file(project.data_dir, f"level{scene}.dat") if project.data_dir else None
+    common = native_scene.find_file(project.data_dir, "common.dat") if project.data_dir else None
+    if level is None:
+        raise FileNotFoundError(f"level{scene}.dat is missing from the project's Data folder")
+    pack = dat.read_dat(level, common=common)
+    apply_edits(pack, applicable_roots(project.stage), project.node_edits)
+    return {level.name: pack.to_bytes()}
 
 
 BACKENDS: dict[str, ProjectBackend] = {"demo": DemoBackend(), "native": NativeBackend()}

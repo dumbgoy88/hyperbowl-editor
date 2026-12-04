@@ -30,7 +30,13 @@ def encode(text: str) -> bytes:
 
 
 def find_file(directory: Path, name: str) -> Path | None:
-    return next((path for path in directory.iterdir() if path.name.casefold() == name.casefold()), None)
+    """The file to *read* for `name`: the pre-editor original when Install & Play replaced it."""
+    live = next((path for path in directory.iterdir() if path.name.casefold() == name.casefold()), None)
+    if live is None:
+        return None
+    from .pristine import original
+    backed_up = original(directory, live.name)
+    return backed_up if backed_up is not None else live
 
 
 @lru_cache(maxsize=6)

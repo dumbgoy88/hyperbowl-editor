@@ -25,6 +25,7 @@ class Workflow(QObject):
         self.window = window
         self.settings = QSettings()
         self.path: Path | None = None
+        self.backups  # registers the backup folder for pristine-source lookups (model/pristine.py)
 
     @property
     def target(self) -> Path:
@@ -37,7 +38,10 @@ class Workflow(QObject):
     @property
     def backups(self) -> Path:
         storage = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
-        return Path(storage) / "backups"
+        root = Path(storage) / "backups"
+        from ..model.pristine import register
+        register(root)  # stages opened from the game folder read originals, not our own installs
+        return root
 
     def confirm_discard(self) -> bool:
         if self.window.document.undo.isClean():

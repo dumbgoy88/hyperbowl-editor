@@ -214,3 +214,30 @@ def test_object_grouping_labels_and_reveal(document):
     document.undo.undo()
     document.undo.undo()
     assert document.project.expanded_nodes == ()
+
+
+def test_reopening_after_install_builds_from_originals(qtbot, data_dir, tmp_path):
+    """Install & Play overwrites level1.dat; reopening that folder must not bake our edits in twice."""
+    from hbeditor.io.install import install_files, restore_files
+    from hbeditor.model import pristine
+    backups = tmp_path / "backups"
+    pristine.register(backups)
+    try:
+        document = Document(BACKENDS["native"].open_stage(data_dir, 1))
+        towers = next(k for k, v in document.node_items().items() if v.label == "towers_front")
+        document.select({towers})
+        document.duplicate_nodes()
+        backup = install_files(data_dir, BACKENDS["native"].export(document.project), backups)
+
+        reopened = Document(BACKENDS["native"].open_stage(data_dir, 1))
+        labels = [v.label for v in reopened.node_items().values()]
+        assert "towers_front_copy1" not in labels, "the installed copy must not come back as original geometry"
+        again = BACKENDS["native"].export(document.project)
+        from hbtools.dat import parse_dat, read_dat
+        pack = parse_dat(again["level1.dat"], common=read_dat(data_dir / "common.dat"))
+        assert [n.name for n in pack.walk()].count("towers_front_copy1") == 1, "edits are not applied twice"
+
+        restore_files(data_dir, backup)
+        assert (data_dir / "level1.dat").read_bytes() == (DATA / "level1.dat").read_bytes()
+    finally:
+        pristine.BACKUP_ROOTS.remove(backups)

@@ -19,3 +19,13 @@ replaced by a magenta checker, plus `v5-regalleyscene1.enc` with `parameter 1 bo
 Result: the game loaded normally, the lane rendered as the checker, and the timer counted down from 99. Originals restored
 and verified. So the `.dat` writer and the scene encoder both produce files the real game accepts.
 Not yet tested: geometry/transform edits, added or removed objects, size changes to a pack.
+
+## Test 2 (2026-12-03): PASS
+`level1.dat` with node transforms edited via `Node.matrix` (local transform, `matrices[0]`, translation in column 3):
+`towers_front` y += 6, and the pin rack group `a_pin_1_10` x += 1.5.
+Result: the stage loaded, and the pins sat visibly off-centre under the pin-house (as edited). The harness rolled
+the ball (`gametest.py roll`, XTEST relative mouse motion) and it knocked down the shifted pins and scored a SPARE.
+**Conclusion: game-object start positions come from the `.dat` node transforms, and physics/scoring follow them.**
+The tower raise wasn't conclusively visible (the camera differed between captures). Originals restored and verified.
+Harness notes: the first `key Return` at the attract screen only wakes the menu. The sequence is Return (lane),
+Return (players), Return (accept name), then the stage plays.

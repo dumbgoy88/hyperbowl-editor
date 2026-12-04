@@ -81,6 +81,15 @@ def key(name, times=1, hold=0.08):
         xtest.fake_input(d, X.KeyRelease, code); d.sync(); time.sleep(0.25)
 
 
+def roll(steps=40, dy=-25, dx=0, delay=0.02):
+    """Push the ball: relative mouse motion (negative dy = away from the player = forward)."""
+    d = display.Display(game_display())
+    for _ in range(steps):
+        xtest.fake_input(d, X.MotionNotify, detail=True, x=dx, y=dy)
+        d.sync()
+        time.sleep(delay)
+
+
 def kill():
     subprocess.run(["wineserver", "-k"], env=dict(os.environ, WINEPREFIX=str(PREFIX)))
 
@@ -95,6 +104,8 @@ if __name__ == "__main__":
         shot(args[0] if args else "game.png")
     elif cmd == "key":
         key(args[0], int(args[1]) if len(args) > 1 else 1)
+    elif cmd == "roll":
+        roll(*(int(a) for a in args))
     elif cmd == "kill":
         kill()
     else:

@@ -1,9 +1,12 @@
 """File dialogs, preferences, and explicit game installation actions."""
 import os
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 
-from PySide6.QtCore import QObject, QSettings, QStandardPaths
+from PySide6.QtCore import QObject, QSettings, QStandardPaths, QTimer
+from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
     QLineEdit, QMessageBox, QPushButton, QWidget,
@@ -28,6 +31,69 @@ class Workflow(QObject):
         self.settings = QSettings()
         self.path: Path | None = None
         self.backups  # registers the backup folder for pristine-source lookups (model/pristine.py)
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setInterval(90_000)
+        self.autosave_timer.timeout.connect(self.autosave)
+        self.autosave_timer.start()
+
+    @property
+    def autosave_dir(self) -> Path:
+        root = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
+        return root / "hyperbowl-editor"
+
+    @property
+    def autosave_path(self) -> Path:
+        return self.autosave_dir / "autosave.hbproj"
+
+    @property
+    def autosave_info_path(self) -> Path:
+        return self.autosave_dir / "autosave.json"
+
+    def clear_autosave(self) -> None:
+        self.autosave_path.unlink(missing_ok=True)
+        self.autosave_info_path.unlink(missing_ok=True)
+
+    def autosave(self) -> None:
+        if self.window.document.undo.isClean():
+            return
+        self.autosave_dir.mkdir(parents=True, exist_ok=True)
+        save_project(self.autosave_path, self.window.document.project, self.window.editor_state())
+        metadata = json.dumps({
+            "source": str(self.path) if self.path else None,
+            "time": datetime.now(timezone.utc).isoformat(), "pid": os.getpid(),
+        }).encode("utf-8")
+        atomic_write(self.autosave_info_path, metadata)
+
+    def recovery_prompt(self, when: str) -> bool:
+        return QMessageBox.question(
+            self.window, "Recover autosave",
+            f"HyperBowl Editor didn't close properly. Recover unsaved work from {when}?",
+            BUTTON.Yes | BUTTON.No, BUTTON.Yes,
+        ) == BUTTON.Yes
+
+    def recover_autosave(self) -> None:
+        if not self.autosave_path.is_file() or not self.autosave_info_path.is_file():
+            return
+        try:
+            info = json.loads(self.autosave_info_path.read_text(encoding="utf-8"))
+            pid = info.get("pid")
+            if type(pid) is int and pid > 0:
+                try:
+                    os.kill(pid, 0)
+                    return
+                except PermissionError:
+                    return
+                except ProcessLookupError:
+                    pass
+            if not self.recovery_prompt(str(info.get("time", "an unknown time"))):
+                self.clear_autosave()
+                return
+            project, state = load_project(self.autosave_path)
+            source = Path(info["source"]) if info.get("source") else None
+            self.replace(project, source, state)
+            self.window.document.undo.push(QUndoCommand("Recovered autosave"))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
+            self.fail(error)
 
     @property
     def target(self) -> Path:
@@ -53,6 +119,7 @@ class Workflow(QObject):
         return result == BUTTON.Discard or (result == BUTTON.Save and self.save())
 
     def replace(self, project: Project, path: Path | None = None, state: dict | None = None) -> None:
+        self.clear_autosave()
         self.path = path
         self.window.document.open(project)
         if state:
@@ -121,10 +188,14 @@ class Workflow(QObject):
             return False
         self.path = path.resolve()
         self.window.document.undo.setClean()
+        self.clear_autosave()
         self.remember(self.path)
         self.window.refresh_title()
         self.window.note(f"Saved {path.name}.")
         return True
+
+    def normal_close(self) -> None:
+        self.clear_autosave()
 
     def recent(self) -> list[str]:
         return self.settings.value("project/recent", [], type=list)

@@ -5,7 +5,8 @@ from typing import Protocol
 
 from . import native_scene
 from .demo import DemoMeshes, template
-from .meshes import EmptyMeshes, MeshProvider
+from .meshes import MeshProvider
+from .native_mesh import open_pack
 from .schema import SCHEMA
 from .stage import Diagnostic, Stage
 
@@ -98,7 +99,7 @@ class NativeBackend:
         return Project(stage, self.key, data_dir, path.name)
 
     def mesh_provider(self, project: Project) -> MeshProvider:
-        return EmptyMeshes()
+        return open_pack(project.data_dir, project.stage.scene_index)
 
     def validate(self, project: Project) -> tuple[Diagnostic, ...]:
         diagnostics = native_scene.validate(project.stage.text, project.data_dir)

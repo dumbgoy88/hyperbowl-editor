@@ -2,8 +2,8 @@
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QShortcut
+from PySide6.QtCore import QTimer, Qt, Slot
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDockWidget, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QPlainTextEdit, QTabWidget, QToolBar,
@@ -26,10 +26,11 @@ AREA = Qt.DockWidgetArea
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.document = Document(Project(template(), "demo"))
+        self.document = Document(Project(template(), "demo"), self)
         self.workflow = Workflow(self)
         self.resize(1380, 900)
         self.setMinimumSize(870, 640)
+        self.setFont(QFont("DejaVu Sans", 9))
         self.setStyleSheet(STYLE)
         self.setDockOptions(self.dockOptions() | self.DockOption.AllowNestedDocks)
         self.setCorner(Qt.Corner.BottomLeftCorner, AREA.LeftDockWidgetArea)
@@ -57,7 +58,8 @@ class MainWindow(QMainWindow):
         self.script_dock = script
         self.splitDockWidget(left, assets, Qt.Orientation.Vertical)
         self.splitDockWidget(script, problems, Qt.Orientation.Horizontal)
-        self.resizeDocks([left, right, problems], [205, 265, 250], Qt.Orientation.Horizontal)
+        self.resizeDocks([left, right], [205, 285], Qt.Orientation.Horizontal)
+        self.resizeDocks([script, problems], [620, 235], Qt.Orientation.Horizontal)
         self.resizeDocks([left, assets, script], [520, 220, 205], Qt.Orientation.Vertical)
         self.build_actions()
         self.position_label = QLabel()
@@ -132,7 +134,7 @@ class MainWindow(QMainWindow):
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
 
         view = self.menuBar().addMenu("&View")
-        frame = self.action("Frame Selection", self.viewport.gl.frame)
+        frame = self.action("Frame Selection", lambda: self.viewport.gl.frame())
         view.addAction(frame)
         all_items = self.action("Frame All", lambda: self.viewport.gl.frame(False))
         view.addAction(all_items)
@@ -232,10 +234,13 @@ class MainWindow(QMainWindow):
             self.script_dock.show()
             self.script.goto(line)
 
-    def refresh_title(self) -> None:
+    @Slot(bool)
+    def refresh_title(self, clean: bool | None = None) -> None:
         path, project = self.workflow.path, self.document.project
         title = path.stem if path else (project.script_name or "Bowling Lane")
-        dirty = " •" if not self.document.undo.isClean() else ""
+        if clean is None:
+            clean = self.document.undo.isClean()
+        dirty = "" if clean else " •"
         self.setWindowTitle(f"{title}{dirty} — HyperBowl Level Editor")
 
     def refresh_status(self) -> None:

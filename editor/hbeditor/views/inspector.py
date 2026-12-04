@@ -4,7 +4,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
+    QAbstractSpinBox, QColorDialog, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -63,7 +63,7 @@ class Inspector(QScrollArea):
                 except ValueError:
                     continue
                 mixed = any(value != decoded[0] for value in decoded)
-                widget = self.field_widget(field, offset, decoded[0], mixed)
+                widget = self.field_widget(field, offset, decoded, mixed)
                 if mixed:
                     widget.setToolTip("Multiple values. Editing applies the value to the selection.")
                 form.addRow(field.name, widget)
@@ -71,7 +71,8 @@ class Inspector(QScrollArea):
             layout.addWidget(QLabel("Select commands of the same type to edit them together."))
         layout.addStretch()
 
-    def field_widget(self, field: Field, offset: int, value: Value, mixed: bool) -> QWidget:
+    def field_widget(self, field: Field, offset: int, decoded: list[Value], mixed: bool) -> QWidget:
+        value = decoded[0]
         ids = set(self.document.selection)
 
         def commit(updated: Value) -> bool:
@@ -124,24 +125,21 @@ class Inspector(QScrollArea):
             row = QHBoxLayout(container)
             row.setContentsMargins(0, 0, 0, 0)
             row.setSpacing(3)
-            controls = []
-            for axis, component in zip("XYZ", value):
+            for index, (axis, component) in enumerate(zip("XYZ", value)):
                 control = self.decimal(component)
+                control.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
                 control.setPrefix(f"{axis} ")
-                control.setToolTip(axis)
-                control.setMinimumWidth(43)
+                control.setToolTip(f"{field.name} {axis}")
+                control.setMinimumWidth(48)
                 row.addWidget(control)
-                controls.append(control)
-                if mixed:
+                component_mixed = any(other[index] != component for other in decoded)
+                if component_mixed:
                     control.lineEdit().setText(f"{axis} —")
-            initial = tuple(control.value() for control in controls)
 
-            def update() -> None:
-                values = tuple(control.value() for control in controls)
-                if values != initial:
-                    commit(values)
+                def update(spin=control, dim=index, initial=control.value()) -> None:
+                    if spin.value() != initial:
+                        self.document.set_component(ids, field, offset, dim, spin.value())
 
-            for control in controls:
                 control.editingFinished.connect(update)
             return container
         widget = QLineEdit("" if mixed else str(value))
@@ -158,10 +156,17 @@ class Inspector(QScrollArea):
 
     @staticmethod
     def decimal(value: float) -> QDoubleSpinBox:
-        widget = QDoubleSpinBox()
+        widget = DecimalInput()
         widget.setRange(-1e30, 1e30)
         widget.setDecimals(5)
         widget.setSingleStep(.1)
         widget.setKeyboardTracking(False)
         widget.setValue(value)
         return widget
+
+
+class DecimalInput(QDoubleSpinBox):
+    def textFromValue(self, value: float) -> str:
+        return self.locale().toString(value, "f", self.decimals()).rstrip("0").rstrip(
+            self.locale().decimalPoint()
+        )

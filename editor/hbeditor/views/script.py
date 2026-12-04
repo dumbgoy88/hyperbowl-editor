@@ -3,7 +3,7 @@ import re
 import time
 
 from PySide6.QtCore import QRect, QSignalBlocker, QSize, Qt
-from PySide6.QtGui import QColor, QFontDatabase, QPainter, QSyntaxHighlighter, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QSyntaxHighlighter, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 from ..commands.document import Document, normalized
@@ -54,8 +54,9 @@ class Script(QPlainTextEdit):
         super().__init__()
         self.model = model
         self.last_edit = 0.
+        self.edit_group = 0
         self.setObjectName("stageScript")
-        self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.setFont(QFont("DejaVu Sans Mono", 9))
         self.setUndoRedoEnabled(False)
         self.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.setTabStopDistance(self.fontMetrics().horizontalAdvance(" ") * 4)
@@ -94,12 +95,15 @@ class Script(QPlainTextEdit):
 
     def write_to_model(self) -> None:
         now = time.monotonic()
-        self.model.script(self.toPlainText(), merge=now - self.last_edit < .65)
+        if now - self.last_edit >= .65:
+            self.edit_group += 1
+        text = self.document().toRawText().replace("\u2029", "\n")
+        self.model.script(text, merge=self.edit_group)
         self.last_edit = now
 
     def refresh(self) -> None:
         text = normalized(self.model.stage.text)
-        if self.toPlainText() == text:
+        if self.document().toRawText().replace("\u2029", "\n") == text:
             return
         self.last_edit = 0.
         position = self.textCursor().position()
@@ -112,6 +116,16 @@ class Script(QPlainTextEdit):
             self.verticalScrollBar().setValue(scroll)
         self.update_margin()
         self.numbers.update()
+
+    def keyPressEvent(self, event) -> None:
+        if event.matches(QKeySequence.StandardKey.Undo):
+            self.model.undo.undo()
+            self.last_edit = 0.
+        elif event.matches(QKeySequence.StandardKey.Redo):
+            self.model.undo.redo()
+            self.last_edit = 0.
+        else:
+            super().keyPressEvent(event)
 
     def focusOutEvent(self, event) -> None:
         self.last_edit = 0.

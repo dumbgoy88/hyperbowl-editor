@@ -1,5 +1,6 @@
 """Single undo history shared by the script, inspector and viewport."""
 from dataclasses import replace
+from difflib import SequenceMatcher
 from uuid import uuid4
 
 from PySide6.QtCore import QObject, Signal
@@ -18,7 +19,7 @@ def normalized(text: str) -> str:
 
 class Change(QUndoCommand):
     def __init__(self, document: "Document", stage: Stage, label: str,
-                 selected: set[str], merge: bool) -> None:
+                 selected: set[str], merge: int) -> None:
         super().__init__(label)
         self.document = document
         self.before = document.stage
@@ -28,10 +29,10 @@ class Change(QUndoCommand):
         self.merge = merge
 
     def id(self) -> int:
-        return 1 if self.merge else -1
+        return self.merge or -1
 
     def mergeWith(self, other: QUndoCommand) -> bool:
-        if not isinstance(other, Change) or not other.merge:
+        if not isinstance(other, Change) or self.merge != other.merge:
             return False
         self.after, self.after_selection = other.after, other.after_selection
         return True
@@ -48,8 +49,8 @@ class Document(QObject):
     reset = Signal()
     selection_changed = Signal()
 
-    def __init__(self, project: Project) -> None:
-        super().__init__()
+    def __init__(self, project: Project, parent: QObject | None = None) -> None:
+        super().__init__(parent)
         self.project = project
         self.selection: set[str] = set()
         self.undo = QUndoStack(self)
@@ -64,9 +65,10 @@ class Document(QObject):
         return self.project.stage
 
     def open(self, project: Project) -> None:
+        provider = BACKENDS[project.backend].mesh_provider(project)
         self.project = project
         self.selection = set()
-        self.provider = self.backend.mesh_provider(project)
+        self.provider = provider
         self.undo.clear()
         self.reset.emit()
         self.changed.emit()
@@ -87,21 +89,31 @@ class Document(QObject):
             self.selection_changed.emit()
 
     def change(self, stage: Stage, label: str, selected: set[str] | None = None,
-               merge: bool = False) -> None:
+               merge: int = 0) -> None:
         if stage != self.stage:
             self.undo.push(Change(self, stage, label, self.selection if selected is None else selected, merge))
 
-    def script(self, text: str, merge: bool = False) -> None:
+    def script(self, text: str, merge: int = 0) -> None:
         if normalized(self.stage.text) == text:
             return
         if "\r\n" in self.stage.text:
-            text = text.replace("\n", "\r\n")
+            text = preserve_endings(self.stage.text, text)
         self.change(Stage.parse(text, self.stage.scene_index, self.stage), "Edit script", merge=merge)
 
     def set_field(self, ids: set[str], field: Field, offset: int, value: Value) -> None:
         edits = {record.id: record.with_value(field, offset, value)
                  for record in self.stage.records if record.id in ids}
         self.change(self.stage.update(edits), f"Edit {field.name}")
+
+    def set_component(self, ids: set[str], field: Field, offset: int, axis: int, value: float) -> None:
+        edits = {}
+        for record in self.stage.records:
+            if record.id not in ids:
+                continue
+            values = list(field.decode(record.tokens[1 + offset:1 + offset + field.width]))
+            values[axis] = value
+            edits[record.id] = record.with_value(field, offset, tuple(values))
+        self.change(self.stage.update(edits), f"Edit {field.name} {'XYZ'[axis]}")
 
     def delete(self) -> None:
         self.change(self.stage.remove(self.selection), "Delete selection", set())
@@ -137,3 +149,18 @@ class Document(QObject):
             return
         record = Record(uuid4().hex, entity_line(model, model, position))
         self.paste(record.raw, f"Place {model}")
+
+
+def preserve_endings(before: str, after: str) -> str:
+    original = before.split("\n")
+    updated = after.split("\n")
+    endings = {index: "\r" for index, line in enumerate(original[:-1]) if line.endswith("\r")}
+    default = "\r" if len(endings) >= len(original) / 2 else ""
+    old_lines = [line.removesuffix("\r") for line in original]
+    matcher = SequenceMatcher(None, old_lines, updated, autojunk=False)
+    for kind, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        for index in range(new_start, min(new_end, len(updated) - 1)):
+            old = old_start + index - new_start
+            ending = endings.get(old, "") if kind in ("equal", "replace") and old < old_end else default
+            updated[index] += ending
+    return "\n".join(updated)

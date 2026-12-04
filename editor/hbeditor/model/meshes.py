@@ -28,6 +28,9 @@ class MeshProvider(Protocol):
 
 
 class EmptyMeshes:
+    def __init__(self, reason: str = "Mesh pack provider unavailable") -> None:
+        self.reason = reason
+
     def names(self) -> tuple[str, ...]:
         return ()
 

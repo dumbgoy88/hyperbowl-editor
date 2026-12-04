@@ -15,6 +15,9 @@ def entity_line(name: str, model: str, position: Vec3, kind: str = "Prop") -> st
 
 def template() -> Stage:
     text = "; Bowling Lane — starter template\ndeclare_scene 1\n\n"
+    for index, asset in enumerate(("LaneDeck", "Gutter", "Backstop", "Ball", "Pin", "Block"), 1):
+        text += f"load {asset} {index} -1 1 none -1 0\n"
+    text += "\n"
     text += entity_line("Lane", "LaneDeck", (0, 0, 0), "Static")
     text += entity_line("Left_Gutter", "Gutter", (-1.40, 0, 0), "Static")
     text += entity_line("Right_Gutter", "Gutter", (1.40, 0, 0), "Static")
@@ -35,7 +38,7 @@ def mesh(positions, indices, uv, normals, texture=None, color=(1., 1., 1.)) -> M
                 np.array(uv, np.float32), np.array(normals, np.float32), texture, color)
 
 
-def box(width: float, height: float, depth: float, color: Vec3, texture=None) -> Mesh:
+def box(width: float, height: float, depth: float, color: Vec3, texture=None, *, top_at_origin=False) -> Mesh:
     x, y, z = width / 2, height, depth / 2
     a, b, c, d = (-x, 0, -z), (x, 0, -z), (x, 0, z), (-x, 0, z)
     e, f, g, h = (-x, y, -z), (x, y, -z), (x, y, z), (-x, y, z)
@@ -45,7 +48,7 @@ def box(width: float, height: float, depth: float, color: Vec3, texture=None) ->
     positions, indices, uv, normals = [], [], [], []
     for normal, points in faces:
         start = len(positions)
-        positions.extend((px, py - y, pz) for px, py, pz in points)
+        positions.extend((px, py - y if top_at_origin else py, pz) for px, py, pz in points)
         indices.extend(start + index for index in (0, 1, 2, 0, 2, 3))
         uv.extend(((0, 0), (1, 0), (1, 1), (0, 1)))
         normals.extend((normal,) * 4)
@@ -119,7 +122,7 @@ class DemoMeshes:
         wave = (np.sin(.17*x + .15*y + 1.5*np.sin(.08*y)) + 1) / 2
         ball_tex = (np.array([20, 67, 116]) + wave[..., None] * [39, 88, 93]).astype(np.uint8)
         return {
-            "LaneDeck": (box(2.32, .17, 17, (.74, .50, .29), maple()),),
+            "LaneDeck": (box(2.32, .17, 17, (.74, .50, .29), maple(), top_at_origin=True),),
             "Gutter": (gutter(),),
             "Backstop": (box(3.3, .65, .46, (.18, .25, .31)),),
             "Ball": (turned(ball_profile, ball_tex, (.12, .54, .76)),),

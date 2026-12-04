@@ -2,30 +2,33 @@
 
 ## Done
 
-- Created the PySide6 editor shell, demo stage, project and installation IO, and guarded native scene adapter.
-- The main window constructs on Qt's offscreen platform. On isolated Xvfb with Mesa software OpenGL, the demo renders and the color-ID buffer returns a stage record ID.
-- Initial screenshot is at `research/screens/editor.png` (gitignored). No game was launched and no files were written to the game installation.
+- The PySide6 editor opens on the procedural lane template. Viewport picking, camera tools, snapped transforms, multi-selection, drag-to-place, undo and redo, the typed Properties inspector, and the live script diagnostics are wired to one document.
+- Project JSON stores script and editor state. Preferences store game paths, and Recent Projects offers saved files. Install saves a timestamped backup before publishing, and Restore Originals restores the latest active backup for that Data folder. Temporary-directory tests cover new files, replacement, restoration, and a partial-write failure.
+- Native script IO uses the optional scene codec and validator with the common script. All six local retail stage scripts exported byte-identically with zero validator errors. Inspector field names and types come from the native format metadata.
+- The optional DAT provider previews static loaded models in the viewport. The Classic level uploaded 24 material batches in Xvfb. The demo screenshot is at `research/screens/editor.png` (gitignored).
+- With the retail disc fixtures, the full offscreen suite reported 21 passed, one GL skip, and 258 passed subtests. Under Xvfb with software OpenGL, all 12 editor tests passed. The game installation was read only, and the launcher was not run during testing.
 
 ## In progress
 
-- Use the scene format library's exported field metadata to generate native inspector fields.
-- Verify interaction, undo, script diagnostics, and install/restore using temporary files. Refresh the screenshot with an item selected.
+- The editor shell is complete. Native gameplay integration remains open.
 
 ## Next
 
-- Run the offscreen test suite and a GL interaction smoke test. Add launch and controls to the README.
-- Connect a native DAT mesh provider if the format integration is ready. Marker-based placements and native pack authoring are separate from the demo's free transforms.
+- Verify an installed native script edit in the game through the backup and restore workflow.
+- Resolve native marker transforms, animation, and the coordinate conversion before adding native drag placement, gizmos, and DAT authoring.
 
 ## Architecture notes
 
 - `model/stage.py` retains raw lines and editor IDs. `commands/document.py` keeps one undo history for text edits and structured edits.
 - `views/` owns Qt docks and dialogs. `viewport/` owns the camera, buffered core-profile renderer, GPU picking, and temporary gizmo previews. `io/` saves project JSON and installs the backend's file set only after making a backup.
 - Native scene validation reads the sibling common script and uses `hbtools.scene` when available. The demo uses its own entity commands and meshes.
+- `model/native_mesh.py` reads `hbtools.dat.read_dat` and reuses the format exporter's polygon triangulation and texture selection. It applies each node's local matrix and batches the transformed geometry by material. Native model conversion uses the declared runtime scene ID to pick the level pack.
 
 ## Gotchas
 
 - Original script file suffixes 3–5 do not match the IDs in their decoded `declare_scene` commands. Open Game Stage selects by shipped filename suffix. The Outliner uses the declared ID.
 - Preserve the encoded script's terminal byte and original line endings. Some files include a space before the decoded `0xFF` terminator.
+- Native preview shows static geometry from applicable `load` commands. Marker-attached objects, texture animation, and game lighting are pending. The install backend emits the encoded script only.
 - Qt's XCB platform can create an EGL context. Use the raw OpenGL vertex attribute function for VBO offsets so PyOpenGL does not require a GLX context. Qt's offscreen plugin may lack OpenGL entirely.
 
 ## Adapter interfaces

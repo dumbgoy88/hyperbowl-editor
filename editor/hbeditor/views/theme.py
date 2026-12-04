@@ -1,6 +1,7 @@
 """Palette for the native editor widgets."""
 
 STYLE = """
+* { font-family: "DejaVu Sans"; }
 QMainWindow, QWidget { background: #19232e; color: #dce6ef; }
 QMainWindow::separator { background: #101921; width: 4px; height: 4px; }
 QMenuBar { background: #151e28; padding: 2px 6px; }
@@ -31,6 +32,7 @@ QLineEdit, QSpinBox, QDoubleSpinBox {
     padding: 3px; selection-background-color: #286181;
 }
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #58a2ba; }
+QPlainTextEdit#stageScript { font-family: "DejaVu Sans Mono"; }
 QLabel#propertyTitle { color: #b7eff8; font-size: 15px; font-weight: bold; }
 QTabBar::tab { background: #1d2934; padding: 7px 12px; color: #a2b4c4; }
 QTabBar::tab:selected { background: #2b4354; color: #ebfaff; }

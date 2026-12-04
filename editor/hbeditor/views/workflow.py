@@ -51,6 +51,8 @@ class Workflow(QObject):
         self.window.document.open(project)
         if state:
             self.window.restore_editor_state(state)
+        elif project.backend == "native":
+            self.window.viewport.gl.frame(False)
         self.window.refresh_title()
 
     def new(self) -> None:

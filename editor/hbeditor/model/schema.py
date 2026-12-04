@@ -1,5 +1,6 @@
 """Property definitions for known native and demo commands."""
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 Value = int | float | str | tuple[float, ...]
@@ -68,5 +69,25 @@ SCHEMA = {
 GROUPS = {
     "load": "Models", "object": "Objects", "entity": "Objects", "placement": "Placements",
     "load_light": "Lights", "keep_light": "Lights", "sound": "Sounds", "door": "Doors",
-    "physics": "Physics",
+    "physics": "Physics", "scene_physics": "Physics",
+    "scene_ambient_sound": "Sounds", "snd_event": "Sounds", "snd_grp_event": "Sounds",
 }
+
+
+@lru_cache(maxsize=None)
+def command_fields(command: str) -> tuple[Field, ...]:
+    """Project the native command metadata into inspector controls."""
+    if command == "entity":
+        return SCHEMA[command]
+    try:
+        from hbtools.scene import FIELDS, _SIGNATURES
+    except ImportError as error:
+        if error.name not in ("hbtools", "hbtools.scene"):
+            raise
+        return SCHEMA.get(command, ())
+    kinds = {"S": "string", "I": "int", "F": "float", "B": "enum"}
+    names = FIELDS.get(command, ())
+    types = _SIGNATURES.get(command, "").rstrip("[")
+    return tuple(Field(name.replace("_", " ").capitalize(), kinds[kind],
+                       ("0", "1") if kind == "B" else ())
+                 for name, kind in zip(names, types) if kind in kinds)

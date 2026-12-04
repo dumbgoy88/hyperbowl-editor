@@ -95,7 +95,8 @@ class Buffer:
         gl.glDrawElements(primitive, self.count, gl.GL_UNSIGNED_INT, None)
 
     def close(self) -> None:
-        gl.glDeleteTextures([self.texture]) if self.texture else None
+        if self.texture:
+            gl.glDeleteTextures([self.texture])
         gl.glDeleteVertexArrays(1, [self.vao])
         gl.glDeleteBuffers(2, [self.vbo, self.ebo])
 
@@ -184,6 +185,8 @@ class Renderer:
                 buffer.draw()
         gl.glPolygonMode(gl.GL_FRONT_AND_BACK, gl.GL_FILL)
         gl.glBindVertexArray(0)
+        gl.glBindTexture(gl.GL_TEXTURE_2D, 0)
+        gl.glDisable(gl.GL_DEPTH_TEST)
         gl.glUseProgram(0)
 
     def pick(self, x: int, y: int, width: int, height: int, default_fbo: int,

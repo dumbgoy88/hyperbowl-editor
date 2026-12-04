@@ -16,6 +16,7 @@ def main() -> int:
     args = parser.parse_args()
     QSurfaceFormat.setDefaultFormat(surface_format())
     app = QApplication([sys.argv[0]])
+    app.setStyle("Fusion")
     app.setOrganizationName("HyperBowlEditor")
     app.setApplicationName("HyperBowl Level Editor")
     window = MainWindow()

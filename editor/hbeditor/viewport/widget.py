@@ -1,10 +1,11 @@
 """Qt viewport wiring for the camera, renderer and editing controls."""
+from functools import lru_cache
 from math import radians, tan
 
 import numpy as np
 from OpenGL import GL as gl
-from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF, QSurfaceFormat
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPolygonF, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QLabel, QStackedLayout, QWidget
 
@@ -28,6 +29,23 @@ def surface_format() -> QSurfaceFormat:
     spec.setVersion(3, 3)
     spec.setDepthBufferSize(24)
     return spec
+
+
+@lru_cache(maxsize=32)
+def overlay_text(text: str, color: str, ratio: float) -> QImage:
+    # Rasterize small labels before compositing them into the Qt GL framebuffer.
+    font = QFont("DejaVu Sans", 9)
+    metrics = QFontMetrics(font)
+    image = QImage(round((metrics.horizontalAdvance(text) + 2) * ratio),
+                   round((metrics.height() + 2) * ratio), QImage.Format.Format_ARGB32_Premultiplied)
+    image.setDevicePixelRatio(ratio)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setFont(font)
+    painter.setPen(QColor(color))
+    painter.drawText(1, metrics.ascent() + 1, text)
+    painter.end()
+    return image
 
 
 class GLViewport(QOpenGLWidget):
@@ -122,11 +140,10 @@ class GLViewport(QOpenGLWidget):
     def paint_overlay(self, matrix: np.ndarray) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setFont(QFont("Sans Serif", 9))
-        painter.setPen(QColor("#b8c9d8"))
-        painter.drawText(14, 23, "Perspective")
-        if not any(self.document.provider.names()):
-            painter.drawText(14, 43, "Mesh pack provider unavailable")
+        ratio = self.devicePixelRatioF()
+        if not self.document.provider.names():
+            reason = getattr(self.document.provider, "reason", "No models in pack")
+            painter.drawImage(QPointF(14, 12), overlay_text(reason, "#b8c9d8", ratio))
         selected, center, size = self.gizmo()
         if selected:
             paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
@@ -151,7 +168,7 @@ class GLViewport(QOpenGLWidget):
             painter.setPen(QPen(color, 2))
             end = origin + QPointF(right[axis] * 22, -up[axis] * 22)
             painter.drawLine(origin, end)
-            painter.drawText(end + QPointF(3, -3), label)
+            painter.drawImage(end + QPointF(3, -8), overlay_text(label, COLORS[axis], ratio))
         painter.end()
 
     def pick(self, position: QPointF) -> str | None:

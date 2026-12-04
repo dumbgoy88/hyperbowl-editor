@@ -95,7 +95,10 @@ class Assets(QListWidget):
     def refresh(self) -> None:
         self.clear()
         self.addItems(sorted(self.document.provider.names(), key=str.casefold))
-        self.setToolTip("Drag a model into the viewport, or double-click to place it at the origin.")
+        can_place = self.document.project.backend == "demo"
+        self.setDragEnabled(can_place)
+        self.setToolTip("Drag a model into the viewport, or double-click to place it at the origin."
+                        if can_place else "Native pack models referenced by the stage script.")
 
     def mimeTypes(self) -> list[str]:
         return [ASSET_MIME]

@@ -69,6 +69,8 @@ def install_files(data_dir: Path, files: dict[str, bytes], backup_root: Path) ->
                 changed[path.name] = path
         except OSError:
             restore_entries(originals, entries, changed)
+            manifest["restored"] = True
+            atomic_write(backup / "manifest.json", json.dumps(manifest).encode())
             raise
         return backup
 

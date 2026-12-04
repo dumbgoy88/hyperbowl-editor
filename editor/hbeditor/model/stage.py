@@ -1,10 +1,11 @@
 """Lossless stage text with stable editor record IDs and typed projections."""
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
+from functools import cached_property
 import re
 from uuid import uuid4
 
-from .schema import GROUPS, SCHEMA, Field, Value
+from .schema import GROUPS, Field, Value, command_fields
 
 TOKEN = re.compile(r"[^ \t\v\f\r\n;]+")
 
@@ -14,7 +15,7 @@ class Record:
     id: str
     raw: str
 
-    @property
+    @cached_property
     def tokens(self) -> tuple[str, ...]:
         return () if self.is_footer else tuple(TOKEN.findall(self.raw.partition(";")[0]))
 
@@ -38,7 +39,7 @@ class Record:
         args = self.tokens[1:]
         offset = 0
         result = []
-        for field in SCHEMA.get(self.command, ()):
+        for field in command_fields(self.command):
             if offset >= len(args):
                 break
             result.append((field, offset, args[offset:offset + field.width]))
@@ -94,11 +95,11 @@ class Stage:
             matched[index] = new
         return cls(tuple(matched), scene_index)
 
-    @property
+    @cached_property
     def text(self) -> str:
         return "".join(record.raw for record in self.lines)
 
-    @property
+    @cached_property
     def records(self) -> tuple[Record, ...]:
         return tuple(record for record in self.lines if record.command)
 

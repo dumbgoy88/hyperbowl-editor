@@ -1,4 +1,5 @@
 """Native .dat node editing (pure logic, no Qt). Needs the original disc Data via HB_DATA."""
+import hashlib
 import os
 from pathlib import Path
 import sys
@@ -35,7 +36,8 @@ def test_default_pose_is_byte_identical(pack):
     original = pack.to_bytes()
     edits = [NodeEdit(item.path, item.pivot) for item, _, _ in editable_nodes(pack, ROOTS).values()]
     assert apply_edits(pack, ROOTS, edits) == 0
-    assert pack.to_bytes() == original
+    # compare digests: a failing == on 2.5 MB bytes makes pytest build a huge diff (OOM)
+    assert hashlib.sha256(pack.to_bytes()).hexdigest() == hashlib.sha256(original).hexdigest()
 
 
 def test_translation_matches_in_game_test_2(pack):

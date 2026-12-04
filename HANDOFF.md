@@ -45,3 +45,10 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Branch `re/formats`. Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
 - Each delegated task keeps a running log at `docs/progress/<task>.md`: done / in progress / next / gotchas.
 - Commit trailers: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## Resource safety (after an OOM on 2026-12-03)
+- Start `python tools/watchdog.py --min-available 6` in the background before working. It SIGKILLs the largest
+  venv-python/pytest/wine/gamescope process if MemAvailable drops below 6 GB, and logs to `research/watchdog.log`.
+- Run tests and heavy scripts under a cap: `systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 <cmd>`.
+- Never `assert big_bytes == other_bytes` or let pytest repr a `hbtools.dat` object graph. Compare digests.
+  (`dat.py` now has bounded reprs, because the default dataclass repr of a Node consumed many GB.)

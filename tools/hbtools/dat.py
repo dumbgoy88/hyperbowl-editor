@@ -742,6 +742,30 @@ def parse_dat(data: bytes, *, common: Pack | None = None, is_common: bool | None
     return _Reader(data, common).pack(is_common)
 
 
+def _short_repr(self) -> str:
+    """Bounded repr. The default dataclass repr walks shared scene graphs, meshes and blobs, and
+    printing one Node (e.g. in a pytest failure) consumed many GB of RAM."""
+    parts = []
+    for key in ("name", "tag", "width", "height", "marker"):
+        value = getattr(self, key, None)
+        if value is not None:
+            parts.append(f"{key}={value!r}")
+    for key in ("children", "polygons", "roots", "records"):
+        value = getattr(self, key, None)
+        if value is not None:
+            parts.append(f"{key}=<{len(value)}>")
+    for key in ("positions", "data"):
+        value = getattr(self, key, None)
+        if value is not None:
+            parts.append(f"{key}=<{len(value)}>")
+    return f"{type(self).__name__}({', '.join(parts)})"
+
+
+for _cls in (Blob, Audio, TextureImage, Texture, TextureSlot, Material, Polygon, Mesh,
+             AnimationTrack, Playback, Node, ObjectRecord, Pack):
+    _cls.__repr__ = _short_repr
+
+
 def read_dat(path: str | Path, *, common: Pack | str | Path | None = None) -> Pack:
     """Read a pack and automatically load a sibling common.dat for level files."""
     path = Path(path)

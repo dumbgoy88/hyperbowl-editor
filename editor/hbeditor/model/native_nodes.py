@@ -72,9 +72,10 @@ def editable_nodes(pack, root_names) -> dict[str, tuple]:
                 continue
             world = parent_world @ np.asarray(child.matrix, np.float64)
             bounds = subtree_bounds(child, world)
-            if bounds is None:
-                continue
-            pivot = tuple(float(v) for v in (bounds[0] + bounds[1]) / 2)
+            # Groups like the pin rack hold no level geometry (pins come from common.dat) but must
+            # stay editable: pivot at the node's world origin.
+            centre = world[:3, 3] if bounds is None else (bounds[0] + bounds[1]) / 2
+            pivot = tuple(float(v) for v in centre)
             item = NodeItem(f"{root.name}/{index}", child.name, root.name, pivot)
             result[item.path] = (item, child, parent_world)
     return result

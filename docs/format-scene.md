@@ -33,8 +33,7 @@ Floats may carry a C-style `f` suffix (`30.0f`). Bracketed lists (`[ 98 100 ]`) 
 6. Audio (`sound` table, `snd_event`, `snd_grp_event`, `scene_ambient_sound`, `flipper_sound`) and effects
    (`animate_uvs`, `texture_flip_interval`, `mipmap_max_level`, `set_visible_range`).
 
-Scene numbers: 0 = common (menus, ball, pins), 1 RegAlley/Classic, 2 Roman, 3 Forest/Yosemite, 4 Ship/High Seas,
-5 San Francisco 2099, 6 Tokyo. Animation "flythru" indices are `250 + level`.
+Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest). Animation "flythru" indices are `250 + level`.
 
 Known `parameter` names: `bowl_time` (the roll time limit, 30 s), `trackball_force`, `hyper_ball_speed`, `lock_forward`,
 `camera_max_aforward`, `gutter_x`, `gutter_y`, `miss_z`, `pin_base_radius`, `go_auto_off_y`,

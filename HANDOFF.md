@@ -27,18 +27,18 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Scene scripts `.enc` | **Done**: lossless codec, 45-command table, validator, field names (`scene.FIELDS`) | `docs/format-scene.md` |
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
-| Editor shell (PySide6) | **In progress** (Codex). WIP: `editor/hbeditor/` | `docs/progress/editor.md` |
-| In-game verification | Not started. Use computer-use to view the game. Back up `Data/` first | |
+| Editor shell (PySide6) | **Shell done** (Codex): demo backend, native stage open, script sync, Install & Play. Native transforms + DAT authoring pending | `docs/progress/editor.md` |
+| In-game verification | **Test 1 PASS**: re-written `.dat` (texture) and `.enc` (timer) load and show in-game. Harness: `tools/gametest.py` | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
 - Six stage slots are hard-coded in the exe. Custom stages **replace** a slot. A 7th slot would need an exe patch.
-- Scene numbers: 0 common, 1 Classic/RegAlley, 2 Rome, 3 Yosemite/Forest, 4 High Seas/Ship, 5 SF 2099, 6 Tokyo.
+- Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
 ## Next steps
 1. ~~.dat round-trip + glTF export~~ done. Get the viewport showing real level geometry.
 2. Wire `hbtools.scene` + `hbtools.dat` into the editor's backend adapter (`editor/hbeditor/model/`).
-3. First in-game test: a small edit (e.g. `parameter 0 bowl_time 30` → 60) installed via the editor, then verified on screen.
+3. ~~First in-game test~~ PASS. Next: test transform/geometry edits and a pack that grows in size.
 4. Editor saves a modified stage, the game loads it, and the change is visible in-game.
 
 ## Conventions

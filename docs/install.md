@@ -17,7 +17,7 @@
 | `NN-NNNN.rec` | Recorded attract/demo animations per scene | TBD |
 | `level<N>.zip` → `level<N>.db` | Encrypted 57-102 MB blobs. **Not in the MSI file table, not installed, not referenced by the exe** | Probably unused |
 
-Scene index → stage: 1 RegAlley, 2 Roman, 3 Forest (Yosemite), 4 Ship, 5 San Francisco, 6 Tokyo.
+Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest).
 
 ## Other disc files (checked)
 - `HyperSrc/HyperBowl.exe`: a small launcher stub. `Hyperbowl.W_X` is the CD-Cops-wrapped real game exe. `HYPERBOW.QZ_` is a Delphi CD-Cops helper (references `CD32COPS.DLL`, `HYPERENT_HYPERBOWL040302.CRC`, `Hyperbowl.W_X`). `CDCOPS.DLL` is the DRM. We use Raymonf's unpacked exe, so none of this matters for modding.

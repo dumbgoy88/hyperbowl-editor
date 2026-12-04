@@ -1,0 +1,21 @@
+# In-game verification log
+
+## How to test (no desktop clicking needed)
+1. Back up the installed files you'll replace (`~/Games/Hyperbowl/hbeditor-backups/<timestamp>/`).
+2. Copy the test files into `~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data/`.
+3. Start the game with `python tools/gametest.py launch` as a **long-lived background job**. It runs the user's
+   `play-hyperbowl.sh` (gamescope + the unpacked exe). If the parent shell dies, gamescope kills the game.
+4. `tools/gametest.py shot x.png` screenshots it (800x600). Use `key Return` to drive menus.
+   Lane select -> Return -> Return (1 player) -> the stage is playing.
+5. `tools/gametest.py kill`, then restore the backups and `cmp` them against `research/original/`.
+
+Gotchas: ImageMagick `import` on this machine has no X support (it gives a misleading "missing an image filename"
+error), so use the Xlib GetImage in gametest. A plain `wine explorer /desktop=...` launch exits. The desktop
+`HyperBowl.exe` shortcut is the CD-Cops stub and exits. Only `play-hyperbowl.sh` works.
+
+## Test 1 (2026-12-03): PASS
+Classic stage: `level1.dat` re-written by `hbtools.dat` with material `a_wood_regalley_v1v1`'s texture (256², 3 mips)
+replaced by a magenta checker, plus `v5-regalleyscene1.enc` with `parameter 1 bowl_time 25` -> `99`.
+Result: the game loaded normally, the lane rendered as the checker, and the timer counted down from 99. Originals restored
+and verified. So the `.dat` writer and the scene encoder both produce files the real game accepts.
+Not yet tested: geometry/transform edits, added or removed objects, size changes to a pack.

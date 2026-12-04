@@ -28,7 +28,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
 | Editor (PySide6) | Shell done (Codex). **Native level-geometry editing done**: each child of a loaded `levelN.dat` root is a transformable node (gizmo + inspector + undo), exported into `levelN.dat`, saved in `.hbproj` | `docs/progress/editor.md`, `editor/hbeditor/model/native_nodes.py` |
-| In-game verification | Tests 1-5 PASS: texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide) | `docs/progress/ingame.md` |
+| In-game verification | Tests 1-6 PASS: texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).
@@ -45,6 +45,8 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
    from *other* packs/common.dat, deleting original geometry (scripts reference node names), and brand-new meshes.
 4. ~~Texture replacement UI~~ done: inspector Textures section (Replace…/Revert), level-owned materials only.
 5. Script-side gameplay objects (`object`/`placement`/`physics`) in the inspector with real field names (`scene.FIELDS`).
+6. ~~Stage Settings dock~~ done (`model/settings.py`, `views/settings.py`): labelled `parameter`s with common inheritance,
+   plus `scene_physics`. Verified in-game: `bowl_time`, `trackball_force`. The others are still marked `*` (inferred).
 
 ## Conventions
 - Branch `re/formats`. Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.

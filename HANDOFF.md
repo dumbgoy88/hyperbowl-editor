@@ -26,7 +26,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 | Prior-art search | Done: nothing exists; the format is IZware GameExchange 2 | `docs/prior-art.md` |
 | Scene scripts `.enc` | **Done**: lossless codec, 45-command table, validator, field names (`scene.FIELDS`) | `docs/format-scene.md` |
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
-| Geometry packs `levelN.dat` | **In progress** (Codex). WIP: `tools/hbtools/dat.py`, `export.py` | `docs/format-dat.md` (pending), `docs/progress/dat.md` |
+| Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
 | Editor shell (PySide6) | **In progress** (Codex). WIP: `editor/hbeditor/` | `docs/progress/editor.md` |
 | In-game verification | Not started. Use computer-use to view the game. Back up `Data/` first | |
 
@@ -36,7 +36,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 - Scene numbers: 0 common, 1 Classic/RegAlley, 2 Rome, 3 Yosemite/Forest, 4 High Seas/Ship, 5 SF 2099, 6 Tokyo.
 
 ## Next steps
-1. Finish `.dat` byte-identical round-trip and glTF export, then get the viewport showing real level geometry.
+1. ~~.dat round-trip + glTF export~~ done. Get the viewport showing real level geometry.
 2. Wire `hbtools.scene` + `hbtools.dat` into the editor's backend adapter (`editor/hbeditor/model/`).
 3. First in-game test: a small edit (e.g. `parameter 0 bowl_time 30` → 60) installed via the editor, then verified on screen.
 4. Editor saves a modified stage, the game loads it, and the change is visible in-game.

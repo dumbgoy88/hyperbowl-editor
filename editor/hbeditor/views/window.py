@@ -15,6 +15,7 @@ from ..model.demo import template
 from ..model.stage import Diagnostic
 from ..viewport.widget import Viewport
 from .inspector import Inspector
+from .settings import SettingsPanel
 from .outliner import Assets, Outliner
 from .script import Script
 from .theme import STYLE
@@ -53,6 +54,10 @@ class MainWindow(QMainWindow):
         left = self.dock("Outliner", self.outliner, AREA.LeftDockWidgetArea)
         assets = self.dock("Assets", self.assets, AREA.LeftDockWidgetArea)
         right = self.dock("Properties", self.inspector, AREA.RightDockWidgetArea)
+        self.settings = SettingsPanel(self.document)
+        settings = self.dock("Stage Settings", self.settings, AREA.RightDockWidgetArea)
+        self.tabifyDockWidget(right, settings)
+        right.raise_()
         script = self.dock("Stage Script", self.script, AREA.BottomDockWidgetArea)
         problems = self.dock("Activity", self.activity, AREA.BottomDockWidgetArea)
         self.script_dock = script

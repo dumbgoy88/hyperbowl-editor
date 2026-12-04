@@ -59,3 +59,26 @@ def test_physics_edit(classic):
     assert values == ("20", ".1", ".8")
     _, after = physics(set_physics(classic, 0, 35))
     assert after == ("35", ".1", ".8")
+
+
+def test_settings_dock_edits_through_undo(qtbot, tmp_path):
+    import shutil
+    from hbeditor.model.backend import BACKENDS
+    from hbeditor.views.window import MainWindow
+    data = tmp_path / "Data"
+    data.mkdir()
+    for name in ("level1.dat", "common.dat", "v5-regalleyscene1.enc", "v5-commonscenes.enc"):
+        shutil.copy(DATA / name, data / name)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.workflow.confirm_discard = lambda: True
+    window.document.open(BACKENDS["native"].open_stage(data, 1))
+    from PySide6.QtWidgets import QSpinBox
+    spin = next(w for w in window.settings.findChildren(QSpinBox) if w.suffix() == " s")
+    assert spin.value() == 25
+    spin.setValue(60)
+    spin.editingFinished.emit()
+    assert "bowl_time" in window.document.stage.text and "\t60" not in window.document.stage.text
+    assert value(read_settings(window.document.stage), "bowl_time").value == "60"
+    window.document.undo.undo()
+    assert value(read_settings(window.document.stage), "bowl_time").value == "25"

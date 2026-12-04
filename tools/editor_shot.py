@@ -1,0 +1,58 @@
+"""Open the editor on a real stage, optionally select/move a node, screenshot the window, and quit.
+
+    PYTHONPATH=editor:tools python tools/editor_shot.py out.png [--scene 1] [--select a_pin_1_10] [--move 0 0 0]
+
+Uses the real GPU (a window appears briefly). Data dir: $HB_DATA or the local disc copy.
+"""
+import argparse
+import os
+from pathlib import Path
+import sys
+
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--scene", type=int, default=1)
+    parser.add_argument("--select")
+    parser.add_argument("--move", type=float, nargs=3)
+    parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
+    args = parser.parse_args()
+    data = Path(os.environ.get("HB_DATA", Path.home() / "Games/Hyperbowl/disc/HyperSrc/Data"))
+
+    from hbeditor.model.backend import BACKENDS
+    from hbeditor.model.native_nodes import NodeEdit
+    from hbeditor.views.window import MainWindow
+
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.workflow.confirm_discard = lambda: True
+    window.resize(1600, 1000)
+    window.show()
+    document = window.document
+    document.open(BACKENDS["native"].open_stage(data, args.scene))
+    if args.select:
+        hits = {k: v for k, v in document.node_items().items() if v.label == args.select}
+        if not hits:
+            sys.exit(f"no node {args.select!r}")
+        key, item = next(iter(hits.items()))
+        document.select({key})
+        if args.move:
+            x, y, z = (p + d for p, d in zip(item.pivot, args.move))
+            document.set_node_edits({item.path: NodeEdit(item.path, (x, y, z))}, "Move")
+        QTimer.singleShot(800, lambda: window.viewport.gl.frame())
+
+    def grab():
+        window.grab().save(str(args.out))
+        print(args.out)
+        app.quit()
+
+    QTimer.singleShot(args.delay, grab)
+    app.exec()
+
+
+if __name__ == "__main__":
+    main()

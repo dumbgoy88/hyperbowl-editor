@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--scene", type=int, default=1)
     parser.add_argument("--select")
     parser.add_argument("--move", type=float, nargs=3)
+    parser.add_argument("--expand", help="expand this node first, then --select one of its parts")
     parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
     args = parser.parse_args()
     data = Path(os.environ.get("HB_DATA", Path.home() / "Games/Hyperbowl/disc/HyperSrc/Data"))
@@ -34,6 +35,9 @@ def main():
     window.show()
     document = window.document
     document.open(BACKENDS["native"].open_stage(data, args.scene))
+    if args.expand:
+        key = next(k for k, v in document.node_items().items() if v.label == args.expand)
+        document.expand_node(key)
     if args.select:
         hits = {k: v for k, v in document.node_items().items() if v.label == args.select}
         if not hits:

@@ -30,12 +30,14 @@ def open_pack(directory: Path | None, scene_index: int) -> MeshProvider:
         pack = dat.read_dat(level, common=common)
     except (dat.DatError, OSError) as error:
         return EmptyMeshes(str(error))
-    return NativeMeshes(pack, _triangulate)
+    return NativeMeshes(pack, _triangulate, directory)
 
 
 class NativeMeshes:
-    def __init__(self, pack, triangulate) -> None:
+    def __init__(self, pack, triangulate, directory: Path | None = None) -> None:
         self.pack = pack
+        self.directory = directory
+        self.placed: dict[str, str] = {}  # node name (casefolded) -> model root placed there by the scripts
         self._nodes_key = None
         self._nodes: dict = {}
         self.roots = {}
@@ -57,6 +59,7 @@ class NativeMeshes:
             self._nodes_key = key
             self._nodes = {NODE_PREFIX + path: entry
                            for path, entry in editable_nodes(self.pack, roots, expanded).items()}
+            self.placed = placed_models(stage.text, self.common_script())
         return {key: entry[0] for key, entry in self._nodes.items()}
 
     def node_has_children(self, key: str) -> bool:
@@ -73,8 +76,28 @@ class NativeMeshes:
         batches = defaultdict(list)
         for mesh, matrix in geometry(node, shift @ parent_world):
             self.add_mesh(batches, mesh, matrix)
+        if not batches:
+            # Stand-ins: models the scripts place on nodes in this subtree (e.g. real_pin on each pin_N).
+            own = shift @ parent_world @ np.asarray(node.matrix, np.float64)
+            for spot, matrix in ((node, own), *walk_world(node, own)):
+                model = self.roots.get(self.placed.get(spot.name.casefold(), ""))
+                if model is not None:
+                    for part in highest_lod(model):
+                        # geometry(x, parent) applies x.matrix itself, so a LOD child's parent is spot @ model.
+                        base = matrix if part is model else matrix @ np.asarray(model.matrix, np.float64)
+                        for mesh, local in geometry(part, base):
+                            self.add_mesh(batches, mesh, local)
         meshes = tuple(self.batch(material, parts) for material, parts in batches.items())
         return meshes or (marker_cube(),)
+
+    def common_script(self) -> str:
+        if self.directory is None:
+            return ""
+        path = find_file(self.directory, "v5-commonscenes.enc")
+        if path is None:
+            return ""
+        from .native_scene import decode
+        return decode(path.read_bytes())
 
     def meshes(self, name: str) -> tuple[Mesh, ...]:
         if name.startswith(NODE_PREFIX):
@@ -154,7 +177,49 @@ def material_surface(material) -> tuple[np.ndarray | None, tuple[float, float, f
     return None, color
 
 
-def marker_cube(half: float = .35) -> Mesh:
+def placed_models(*scripts: str) -> dict[str, str]:
+    """node name -> model root, via placement(name -> node) + object(name -> model index) + load(index -> file)."""
+    placements, objects, loads = {}, {}, {}
+    for text in scripts:
+        for line in text.splitlines():
+            tokens = line.split(";", 1)[0].split()
+            if len(tokens) < 3:
+                continue
+            command = tokens[0].lower()
+            try:
+                if command == "placement" and len(tokens) >= 5:
+                    placements[tokens[1].casefold()] = tokens[4].casefold()
+                elif command == "object" and len(tokens) >= 4:
+                    objects[tokens[1].casefold()] = int(tokens[3])
+                elif command == "load" and len(tokens) >= 3:
+                    loads.setdefault(int(tokens[2]), tokens[1].casefold())
+            except ValueError:
+                continue
+    result = {}
+    for name, node in placements.items():
+        index = objects.get(name)
+        if index is not None and index >= 0 and index in loads:
+            result[node] = loads[index]
+    return result
+
+
+def highest_lod(model):
+    """Only the *_high child of a model with *_high/_med/_low level-of-detail children; else the model."""
+    children = [c for c in model.children if c is not None]
+    high = [c for c in children if c.name.casefold().endswith("_high")]
+    return high if high and any(c.name.casefold().endswith(("_med", "_low")) for c in children) else [model]
+
+
+def walk_world(node, world: np.ndarray):
+    """(node, world matrix) for node's descendants, child transforms applied (node itself is at `world`)."""
+    for child in node.children:
+        if child is not None:
+            matrix = world @ np.asarray(child.matrix, np.float64)
+            yield child, matrix
+            yield from walk_world(child, matrix)
+
+
+def marker_cube(half: float = .12) -> Mesh:
     """Pickable stand-in for nodes whose geometry lives elsewhere (e.g. the pin rack, pins in common.dat)."""
     corners = np.array([[x, y, z] for x in (-half, half) for y in (-half, half) for z in (-half, half)], np.float32)
     faces = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))

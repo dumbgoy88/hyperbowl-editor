@@ -60,3 +60,10 @@ def test_rotation_about_pivot_keeps_pivot_fixed(pack):
     apply_edits(pack, ROOTS, [NodeEdit(item.path, item.pivot, (0., 90., 0.))])
     moved_item, _, _ = by_label(editable_nodes(pack, ROOTS), "a_pin_1_10")
     np.testing.assert_allclose(moved_item.pivot, item.pivot, atol=1e-3)
+
+
+def test_placed_models_resolves_placement_object_load_chain():
+    from hbeditor.model.native_mesh import placed_models
+    common = "object Pin1 CPin 101 102 108 2 1 0 1 1 3 0 2\nload real_PIN 101 -1 1 none -1 0 ; comment\n"
+    stage = "placement Pin1 1 -1 PIN_1 0 0\nplacement Ghost 1 -1 NOWHERE 0 0\n"
+    assert placed_models(stage, common) == {"pin_1": "real_pin"}

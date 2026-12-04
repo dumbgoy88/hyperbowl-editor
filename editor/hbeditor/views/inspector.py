@@ -72,8 +72,8 @@ class Inspector(QScrollArea):
         """Editable fields for records that share one command (multi-edit when several)."""
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        form.setVerticalSpacing(7)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)  # narrow dock: label above field
+        form.setVerticalSpacing(5)
         layout.addLayout(form)
         ids = {record.id for record in records}
         parameters = [record.parameters() for record in records]
@@ -114,6 +114,7 @@ class Inspector(QScrollArea):
                 if resolved:
                     hint = QLabel(f"Model {line.tokens[3]} = {resolved}")
                     hint.setObjectName("hint")
+                    hint.setWordWrap(True)
                     layout.addWidget(hint)
             self.record_form(layout, [line])
         if object_line is None:

@@ -46,3 +46,8 @@ x +10.1, z −17 so one tower stands mid-lane. The pack stayed 2,500,000 bytes (
 Result: the stage loaded, the extra tower stood on the lane in front of the pins, and the rolled ball stopped
 against its wall. **Adding objects by duplicating nodes works, including collision**, and needs no new stream entries.
 Note: mesh `stored_ref_count` is 2 on every retail mesh regardless of use count, so sharing meshes is safe.
+
+## Test 5 (2026-12-03): PASS. Duplicate through the editor pipeline
+`Document.duplicate_nodes` on `towers_front`, then the copy was moved (x −10.1, z −17) and rotated 45° Y via
+`set_node_edits`, exported with `NativeBackend.export` and installed with `install_files` (with backup). In-game, the
+rotated copy stood on the lane in front of the pin-house. Restored with `restore_files`, byte-identical.

@@ -37,7 +37,7 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 
 ## RESUME HERE (session ended 2026-12-03 ~22:30 EST)
 
-State: everything committed on `re/formats`, the working tree is clean, the installed game Data is pristine (verified with
+State: everything committed on `main`, the working tree is clean, the installed game Data is pristine (verified with
 `cmp` against `research/original/`), and no editor, game or watchdog process is running.
 Before working: start `tools/watchdog.py --min-available 6` in the background, and run tests under the
 `systemd-run ... MemoryMax=3G` cap (see Resource safety). Suite: 50 passed, 1 skipped (GL).
@@ -81,7 +81,7 @@ Do next, in order:
    plus `scene_physics`. Verified in-game: `bowl_time`, `trackball_force`. The others are still marked `*` (inferred).
 
 ## Conventions
-- Branch `re/formats`. Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
+- Branch `main` (GitHub: dumbgoy88/hyperbowl-editor, private). Commit whenever something works or every ~20-30 min (WIP is fine). Stage only your own paths.
 - Each delegated task keeps a running log at `docs/progress/<task>.md`: done / in progress / next / gotchas.
 - Commit trailers: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 

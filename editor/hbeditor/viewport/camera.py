@@ -48,10 +48,16 @@ class Camera:
         ])
         return perspective @ view
 
+    def set_view(self, view: str) -> None:
+        if view == "opposite":
+            self.yaw = (self.yaw + 180.) % 360.
+        else:
+            self.yaw, self.pitch = {"top": (0., 89.9), "front": (0., 0.), "side": (90., 0.)}[view]
+
     def turn(self, dx: float, dy: float, fly: bool = False) -> None:
         eye = self.eye if fly else None
         self.yaw = (self.yaw - dx * .28) % 360
-        self.pitch = float(np.clip(self.pitch + (-dy if fly else dy) * .28, -88, 88))
+        self.pitch = float(np.clip(self.pitch + (-dy if fly else dy) * .28, -89.9, 89.9))
         if eye is not None:
             self.target = eye - self.basis[2] * self.distance
 

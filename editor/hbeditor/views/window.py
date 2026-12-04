@@ -143,14 +143,28 @@ class MainWindow(QMainWindow):
                                   ("plane", "Plane", "Ctrl+Shift+P"), ("cylinder", "Cylinder", "Ctrl+Shift+Y")):
             add.addAction(self.action(label, lambda _=False, k=kind: self.add_primitive(k), keys))
         view = self.menuBar().addMenu("&View")
-        frame = self.action("Frame Selection", lambda: self.viewport.gl.frame())
-        view.addAction(frame)
-        all_items = self.action("Frame All", lambda: self.viewport.gl.frame(False))
-        view.addAction(all_items)
-        for key, action in (("F", frame), ("Home", all_items)):
-            shortcut = QShortcut(QKeySequence(key), self.viewport.gl)
-            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-            shortcut.activated.connect(action.trigger)
+        viewport = self.viewport.gl
+
+        def view_action(label, callback, *keys):
+            action = view.addAction(label)
+            action.triggered.connect(callback)
+            for key in keys:
+                shortcut = QShortcut(QKeySequence(key), viewport)
+                shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+                shortcut.activated.connect(action.trigger)
+            return action
+
+        frame = view_action("Frame Selection", lambda: viewport.frame(), "F")
+        view_action("Frame All", lambda: viewport.frame(False), "Home")
+        view.addSeparator()
+        for label, preset, digit in (("Top", "top", 7), ("Front", "front", 1), ("Side", "side", 3),
+                                     ("Look from opposite side", "opposite", 9)):
+            view_action(label, lambda checked=False, p=preset: viewport.set_view(p),
+                        f"Num+{digit}", f"Ctrl+{digit}")
+        view.addSeparator()
+        view_action("Hide Selected", viewport.hide_selected, "H")
+        view_action("Unhide All", viewport.unhide_all, "Alt+H")
+        view_action("Isolate Selected", viewport.isolate_selected, "Shift+H")
         view.addSeparator()
         for dock in self.findChildren(QDockWidget):
             view.addAction(dock.toggleViewAction())

@@ -1,0 +1,60 @@
+"""Native .dat node editing (pure logic, no Qt). Needs the original disc Data via HB_DATA."""
+import os
+from pathlib import Path
+import sys
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "editor")]
+from hbtools.dat import parse_dat, read_dat  # noqa: E402
+from hbeditor.model.native_nodes import NodeEdit, apply_edits, editable_nodes  # noqa: E402
+
+DATA = Path(os.environ.get("HB_DATA", ""))
+pytestmark = pytest.mark.skipif(not (DATA / "level1.dat").is_file(),
+                                reason="set HB_DATA to the original disc Data directory")
+ROOTS = ["RegAlley_Castle_v1v1"]
+
+
+@pytest.fixture()
+def pack():
+    return read_dat(DATA / "level1.dat")
+
+
+def by_label(nodes, label):
+    return next(entry for entry in nodes.values() if entry[0].label == label)
+
+
+def test_editable_nodes_found(pack):
+    labels = {entry[0].label for entry in editable_nodes(pack, ROOTS).values()}
+    assert {"a_pin_1_10", "towers_front", "lain"} <= labels
+
+
+def test_default_pose_is_byte_identical(pack):
+    original = pack.to_bytes()
+    edits = [NodeEdit(item.path, item.pivot) for item, _, _ in editable_nodes(pack, ROOTS).values()]
+    assert apply_edits(pack, ROOTS, edits) == 0
+    assert pack.to_bytes() == original
+
+
+def test_translation_matches_in_game_test_2(pack):
+    item, node, _ = by_label(editable_nodes(pack, ROOTS), "towers_front")
+    before = np.array(node.matrix)
+    x, y, z = item.pivot
+    assert apply_edits(pack, ROOTS, [NodeEdit(item.path, (x, y + 6, z))]) == 1
+    expected = before.copy()
+    expected[1, 3] += 6
+    np.testing.assert_allclose(node.matrix, expected, atol=1e-4)
+    common = read_dat(DATA / "common.dat")
+    reparsed = parse_dat(pack.to_bytes(), common=common)
+    moved = next(n for n in reparsed.walk() if n.name == "towers_front")
+    np.testing.assert_allclose(moved.matrix, expected, atol=1e-4)
+
+
+def test_rotation_about_pivot_keeps_pivot_fixed(pack):
+    nodes = editable_nodes(pack, ROOTS)
+    item, _, _ = by_label(nodes, "a_pin_1_10")
+    apply_edits(pack, ROOTS, [NodeEdit(item.path, item.pivot, (0., 90., 0.))])
+    moved_item, _, _ = by_label(editable_nodes(pack, ROOTS), "a_pin_1_10")
+    np.testing.assert_allclose(moved_item.pivot, item.pivot, atol=1e-3)

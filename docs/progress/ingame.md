@@ -64,3 +64,10 @@ clockwise winding, Newell normals plus plane constants, flags 0) using Classic's
 `a_clay_tone_v1v1`. `object_node` (cloned from a retail mesh node) attached it to the level root at lane centre.
 In-game: the textured stone cube stood on the lane hiding the centre pins, the rolled ball stopped against it,
 and the roll ended "OUT OF TIME" with 0 pins. Restored and verified.
+
+## Test 8 (2026-12-03): PARTIAL PASS. An editor-made ramp loads and the ball rides onto it
+`Document.add_primitive("ramp", (0, .5, 12), (3, 1, 6), "a_wood_regalley_v1v1")`, exported and installed by the
+editor. The stage loaded. Mid-roll the ball sat on a raised wooden surface with visible side edges, narrower than
+the lane (the ramp), so a sloped generated surface is solid and rollable. Not conclusive: the ramp used the lane's
+own wood texture, which makes it hard to see. **Redo with a contrasting material and a side camera angle.** Restored
+with `restore_files`, byte-identical.

@@ -8,6 +8,18 @@
 - The optional DAT provider previews static loaded models in the viewport. The Classic level uploaded 24 material batches in Xvfb. The demo screenshot is at `research/screens/editor.png` (gitignored).
 - With the retail disc fixtures, the full offscreen suite reported 21 passed, one GL skip, and 258 passed subtests. Under Xvfb with software OpenGL, all 12 editor tests passed. The game installation was read only, and the launcher was not run during testing.
 
+## Native level editing (Claude, 2026-12-03)
+
+- `model/native_nodes.py`: editable frontier = children of loaded level roots, plus children of `Project.expanded_nodes`.
+  `NodeEdit` holds an absolute pose. Export applies `L' = P^-1 · (pose · T(-pivot)) · P · L`. Pivots always come from the
+  unedited pack. An edited node can't expand and edited parts block collapse, so edits stay disjoint.
+- Viewport instance ids are `node:<root>/<i>/<j>`. Meshes are pivot-relative. Nodes without level geometry draw the models
+  the scripts place on them (`native_mesh.placed_models`), else a small orange marker cube.
+- `Document`: `set_node_edits`, `expand_node`, `collapse_node`, `instances()`. Undo now snapshots the whole `Project`.
+- Export writes `levelN.dat` only when node edits exist. `.hbproj` stores `node_edits` and `expanded_nodes`.
+- Verified in-game through the editor's own export/install/restore code (docs/progress/ingame.md, test 3).
+- `tools/editor_shot.py` screenshots the real editor (GPU) on a stage, with optional --expand/--select/--move.
+
 ## In progress
 
 - The editor shell is complete. Native gameplay integration remains open.

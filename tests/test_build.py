@@ -55,3 +55,17 @@ def test_new_cube_node_round_trips_in_a_level_pack():
     assert {tuple(np.round(uv, 3)) for uv in cube.mesh.uvs} == {(0, 1), (1, 1), (1, 0), (0, 0)}
     import hashlib  # digests, not bytes: a failing bytes == makes pytest build a huge diff
     assert hashlib.sha256(again.to_bytes()).digest() == hashlib.sha256(data).digest()
+
+
+@pytest.mark.parametrize("kind", ["box", "ramp", "plane", "cylinder"])
+def test_primitives_face_outward(kind):
+    from hbtools.build import PRIMITIVES
+    positions, faces, uvs = PRIMITIVES[kind]((2, 1, 4), (0, 0, 0))
+    mesh = build_mesh(kind, positions, faces, corner_uvs=uvs)
+    assert len(mesh.polygons) == len(faces)
+    if kind != "plane":
+        for polygon in mesh.polygons:
+            loop = mesh.positions[polygon.corners["position"]]
+            assert np.dot(polygon.normal, loop.mean(0)) > -1e-6, f"{kind} face points inward"
+    else:
+        assert np.allclose(mesh.polygons[0].normal, (0, 1, 0))

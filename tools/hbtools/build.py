@@ -116,3 +116,51 @@ def _newell_normal(points: np.ndarray):
 
 def _key(values) -> tuple:
     return tuple(round(v, 6) for v in values)
+
+
+def ramp(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
+    """Wedge rising along -Z (the bowling direction): low edge at +Z, high edge at -Z."""
+    sx, sy, sz = np.asarray(size, float) / 2
+    cx, cy, cz = center
+    p = np.array([(-sx, -sy, sz), (sx, -sy, sz), (sx, -sy, -sz), (-sx, -sy, -sz),
+                  (-sx, sy, -sz), (sx, sy, -sz)]) + (cx, cy, cz)
+    faces = [(0, 3, 2, 1),            # bottom (faces -Y)
+             (0, 1, 5, 4),            # slope
+             (3, 4, 5, 2),            # back (faces -Z)
+             (0, 4, 3), (1, 2, 5)]    # sides
+    uvs = [np.array([(0, 0), (0, 1), (1, 1), (1, 0)], float), np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float),
+           np.array([(0, 1), (0, 0), (1, 0), (1, 1)], float), np.array([(0, 1), (1, 0), (1, 1)], float),
+           np.array([(0, 1), (1, 1), (1, 0)], float)]
+    return p, faces, uvs
+
+
+def plane(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
+    """Flat quad facing +Y (size.y ignored); one-sided like retail floors."""
+    sx, _, sz = np.asarray(size, float) / 2
+    cx, cy, cz = center
+    p = np.array([(-sx, 0, sz), (sx, 0, sz), (sx, 0, -sz), (-sx, 0, -sz)]) + (cx, cy, cz)
+    return p, [(0, 1, 2, 3)], [np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float)]
+
+
+def cylinder(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0), segments: int = 16):
+    """Upright cylinder (Y axis), elliptical when size.x != size.z."""
+    rx, hy, rz = np.asarray(size, float) / 2
+    cx, cy, cz = center
+    angles = np.linspace(0, 2 * np.pi, segments, endpoint=False)
+    ring = np.stack([np.cos(angles) * rx, np.zeros(segments), np.sin(angles) * rz], 1)
+    p = np.concatenate([ring + (0, -hy, 0), ring + (0, hy, 0)]) + (cx, cy, cz)
+    faces, uvs = [], []
+    for i in range(segments):
+        j = (i + 1) % segments
+        faces.append((i, i + segments, j + segments, j))  # CCW seen from outside
+        u0, u1 = i / segments, (i + 1) / segments
+        uvs.append(np.array([(u0, 1), (u0, 0), (u1, 0), (u1, 1)], float))
+    # ring angles run +X -> +Z: clockwise seen from above (Y-up), so the top cap is reversed
+    faces.append(tuple(reversed(range(segments, 2 * segments))))  # top (+Y)
+    faces.append(tuple(range(segments)))                           # bottom (-Y)
+    cap = np.stack([.5 + np.cos(angles) / 2, .5 + np.sin(angles) / 2], 1)
+    uvs += [cap[::-1], cap]
+    return p, faces, uvs
+
+
+PRIMITIVES = {"box": box, "ramp": ramp, "plane": plane, "cylinder": cylinder}

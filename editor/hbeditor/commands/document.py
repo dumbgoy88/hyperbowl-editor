@@ -121,6 +121,14 @@ class Document(QObject):
         added = getattr(self.provider, "_added_copies", [])
         return {path for _, _, path in added}
 
+    def copy_entry(self, path: str, name: str):
+        """What duplicating the node at `path` adds: an added shape becomes a shape of its own (so scaling it changes
+        its size and its texture keeps tiling); anything else a NodeCopy (shared meshes)."""
+        names = {path_: node.name for _, node, path_ in getattr(self.provider, "_added_copies", [])}
+        shape = next((c for c in self.project.node_copies
+                      if isinstance(c, NodePrimitive) and c.name == names.get(path)), None)
+        return replace(shape, name=name) if shape is not None else NodeCopy(path, name)
+
     def duplicate_nodes(self) -> None:
         """Ctrl+D on level nodes: copy in place (shared meshes) and select the copies."""
         from ..model.native_nodes import NodeCopy
@@ -130,12 +138,14 @@ class Document(QObject):
         names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
         copies = list(self.project.node_copies)
         edits = {e.path: e for e in self.project.node_edits}
+        origin = {}  # copy name -> the path it was copied from
         for item in nodes.values():
             n = 1
             while f"{item.label}_copy{n}" in names:
                 n += 1
             names.add(f"{item.label}_copy{n}")
-            copies.append(NodeCopy(item.path, f"{item.label}_copy{n}"))
+            origin[f"{item.label}_copy{n}"] = item.path
+            copies.append(self.copy_entry(item.path, f"{item.label}_copy{n}"))
         project = replace(self.project, node_copies=tuple(copies))
         before = set(self.node_items())
         self.provider.set_node_copies(project.node_copies, self.stage)  # preview, to learn the copies' paths
@@ -143,9 +153,9 @@ class Document(QObject):
         new_keys = set(after) - before
         # copies start at the source's pose so they appear exactly on top of it
         for key in new_keys:
-            source = next(c for c in project.node_copies if c.name == after[key].label)
-            if source.source in edits:
-                e = edits[source.source]
+            source = origin.get(after[key].label)
+            if source in edits:
+                e = edits[source]
                 edits[after[key].path] = NodeEdit(after[key].path, e.position, e.rotation, e.scale)
         self.provider.set_node_copies(self.project.node_copies, self.stage)  # back; change() re-syncs
         project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
@@ -275,7 +285,7 @@ class Document(QObject):
                     n += 1
                 name = f"{item.label}_copy{n}"
                 names.add(name)
-                copies.append(NodeCopy(item.path, name))
+                copies.append(self.copy_entry(item.path, name))
                 plan.append((name, self.node_pose(key), i))
         project = replace(self.project, node_copies=tuple(copies))
         before = set(self.node_items())

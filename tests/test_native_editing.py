@@ -259,7 +259,9 @@ def test_primitives_add_resize_duplicate_delete_save_export(document, tmp_path):
     from hbtools.dat import parse_dat, read_dat
     pack = parse_dat(files["level1.dat"], common=read_dat(document.project.data_dir / "common.dat"))
     ramps = [n for n in pack.walk() if n.name.startswith("ramp1")]
-    assert len(ramps) == 2 and ramps[0].mesh is ramps[1].mesh, "copy shares the primitive's mesh"
+    # a duplicated shape is a shape of its own (resizable, texture keeps tiling), with identical geometry
+    assert len(ramps) == 2 and ramps[0].mesh is not ramps[1].mesh
+    np.testing.assert_allclose(ramps[0].mesh.bounds, ramps[1].mesh.bounds)
     np.testing.assert_allclose(ramps[0].mesh.bounds, [[-1.5, -.5, -3], [1.5, .5, 3]], atol=1e-5)
 
     path = tmp_path / "p.hbproj"

@@ -66,3 +66,17 @@ def test_a_prefab_can_be_made_not_solid_and_deleting_it_drops_the_setting(docume
     document.select({key})
     document.delete_nodes()
     assert document.project.solidity == ()
+
+
+def test_duplicated_shapes_are_shapes_and_scaling_them_changes_size(document):
+    from hbeditor.model.native_nodes import NodePrimitive
+    key = document.add_primitive("box", (0., 1., 10.), (2., 2., 2.))
+    document.select({key})
+    document.duplicate_nodes()
+    (copy,) = document.selection
+    entry = document.project.node_copies[-1]
+    assert isinstance(entry, NodePrimitive) and entry.name == document.node_items()[copy].label
+    pose = document.node_pose(copy)
+    document.set_node_edits({pose.path: pose.__class__(pose.path, pose.position, pose.rotation, (2., 10., 2.))}, "Scale")
+    entry = next(c for c in document.project.node_copies if c.name == entry.name)
+    assert entry.size == (4., 20., 4.) and document.node_pose(copy).scale == (1., 1., 1.)

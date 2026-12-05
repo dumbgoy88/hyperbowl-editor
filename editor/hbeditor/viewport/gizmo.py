@@ -12,6 +12,18 @@ AXES = np.identity(3)
 COLORS = ("#f47872", "#8ed695", "#6cbbff", "#e6edf3")
 UNIFORM = 3  # the Scale gizmo's centre square: scale all three axes together
 SQUARE = 9.  # half size of that square, in pixels
+# Scale handles between two axes (scale both together), keyed like the axes; each is drawn in the colour of
+# the axis it leaves out (the X-Y square is blue, as in Blender).
+PLANES = {4: (0, 1), 5: (1, 2), 6: (0, 2)}
+SCALED = {0: (0,), 1: (1,), 2: (2,), UNIFORM: (0, 1, 2), **PLANES}
+PLANE_SPAN = (.32, .52)  # where a plane square sits along its two axes (fraction of the handle length)
+
+
+def handle_color(axis: int) -> str:
+    """Colour of a handle: an axis's own, or for a plane the colour of the axis it leaves out."""
+    if axis in PLANES:
+        return COLORS[({0, 1, 2} - set(PLANES[axis])).pop()]
+    return COLORS[axis]
 ATTRIBUTES = {"Move": "position", "Rotate": "rotation", "Scale": "scale"}
 ProjectPoint = Callable[[np.ndarray], QPointF | None]
 
@@ -29,6 +41,13 @@ def handles(anchor: np.ndarray, size: float, mode: str,
         pixels = [project(point) for point in points]
         if all(pixel is not None for pixel in pixels):
             result[axis] = pixels
+    if mode == "Scale":
+        low, high = PLANE_SPAN
+        for key, (a, b) in PLANES.items():
+            corners = [(low, low), (high, low), (high, high), (low, high), (low, low)]
+            pixels = [project(anchor + size * (x * AXES[a] + y * AXES[b])) for x, y in corners]
+            if all(pixel is not None for pixel in pixels):
+                result[key] = pixels
     centre = project(anchor)
     if mode == "Scale" and centre is not None:
         corners = [(-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1)]
@@ -36,8 +55,23 @@ def handles(anchor: np.ndarray, size: float, mode: str,
     return result
 
 
+def inside(points: list[QPointF], cursor: QPointF) -> bool:
+    """Point-in-polygon (even-odd) for a closed screen outline."""
+    x, y = cursor.x(), cursor.y()
+    hit = False
+    for p, q in zip(points, points[1:]):
+        if (p.y() > y) != (q.y() > y) and x < p.x() + (y - p.y()) * (q.x() - p.x()) / (q.y() - p.y()):
+            hit = not hit
+    return hit
+
+
 def hit_test(paths: dict[int, list[QPointF]], cursor: QPointF) -> int | None:
     mouse = np.array((cursor.x(), cursor.y()))
+    if UNIFORM in paths and inside(paths[UNIFORM], cursor):
+        return UNIFORM
+    for key in PLANES:
+        if key in paths and inside(paths[key], cursor):
+            return key
     closest, choice = 9., None
     for axis, points in paths.items():
         for p, q in zip(points, points[1:]):
@@ -120,7 +154,8 @@ class Drag:
         elif self.axis == UNIFORM:
             factor = 2 ** ((delta.x() - delta.y()) / 150)
         else:
-            endpoint = project(self.anchor + AXES[self.axis] * self.size)
+            direction3 = sum(AXES[a] for a in SCALED[self.axis])
+            endpoint = project(self.anchor + direction3 * self.size)
             if endpoint is None:
                 return
             direction = np.array((endpoint.x() - center.x(), endpoint.y() - center.y()))
@@ -135,6 +170,6 @@ class Drag:
         self.preview = {}
         for item in self.originals:
             values = list(item.scale)
-            for axis in (range(3) if self.axis == UNIFORM else (self.axis,)):
+            for axis in SCALED[self.axis]:
                 values[axis] = max(.001, values[axis] * factor)
             self.preview[item.id] = replace(item, scale=tuple(values))

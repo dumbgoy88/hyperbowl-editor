@@ -13,7 +13,7 @@ from ..commands.document import Document
 from ..model.native_nodes import NodeEdit
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
-from .gizmo import COLORS, UNIFORM, Drag, handles, hit_test
+from .gizmo import COLORS, PLANES, SCALED, UNIFORM, Drag, handle_color, handles, hit_test
 from .renderer import Renderer
 
 ASSET_MIME = "application/x-hbeditor-model"
@@ -240,20 +240,21 @@ class GLViewport(QOpenGLWidget):
             painter.drawImage(QPointF(14, 12), overlay_text(reason, "#b8c9d8", ratio))
         selected, center, size = self.gizmo()
         if selected:
-            paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
-            if self.drag and self.drag.modal:
-                paths = {}
+            mode = "Scale" if self.drag and self.drag.mode == "Scale" else self.tool
+            paths = handles(center, size, mode, lambda p: self.project(p, matrix))
+            active = SCALED.get(self.drag.axis, ()) if self.drag and self.drag.mode == "Scale" else ()
             for axis, points in paths.items():
-                color = QColor(COLORS[axis])
-                painter.setPen(QPen(color, 2.5))
-                if axis == UNIFORM:
+                color = QColor(handle_color(axis))
+                lit = self.drag is not None and (self.drag.axis == axis or axis < 3 and axis in active)
+                painter.setPen(QPen(color.lighter(135) if lit else color, 3.5 if lit else 2.5))
+                if axis == UNIFORM or axis in PLANES:
                     fill = QColor(color)
-                    fill.setAlpha(150 if self.drag and self.drag.axis == UNIFORM else 60)
+                    fill.setAlpha(170 if lit else 70)
                     painter.setBrush(fill)
                     painter.drawPolygon(QPolygonF(points))
                     continue
                 painter.drawPolyline(QPolygonF(points))
-                if self.tool == "Scale":
+                if mode == "Scale":
                     p = points[-1]
                     painter.fillRect(QRectF(p.x()-4, p.y()-4, 8, 8), color)
                 elif self.tool == "Move":
@@ -264,8 +265,8 @@ class GLViewport(QOpenGLWidget):
                     painter.setBrush(color)
                     painter.drawPolygon(QPolygonF([tip, *(tip + QPointF(*side) for side in sides)]))
         if self.drag and self.drag.mode == "Scale":
-            axis = "all axes" if self.drag.axis == UNIFORM else "XYZ"[self.drag.axis]
-            hint = (f"Scale ×{self.drag.factor:.2f} ({axis})" + ("   X/Y/Z lock an axis · click or Enter applies · "
+            axis = "all axes" if self.drag.axis == UNIFORM else " + ".join("XYZ"[a] for a in SCALED[self.drag.axis])
+            hint = (f"Scale ×{self.drag.factor:.2f} ({axis})" + ("   X/Y/Z: one axis · Shift+X/Y/Z: the other two · click or Enter applies · "
                                                                   "Esc or right-click cancels · Shift snaps 0.1"
                                                                   if self.drag.modal else ""))
             painter.drawImage(QPointF(14, 34), overlay_text(hint, "#e6edf3", ratio))
@@ -421,6 +422,8 @@ class GLViewport(QOpenGLWidget):
             self.commit_drag()
         elif self.drag and self.drag.modal and event.key() in (KEY.Key_X, KEY.Key_Y, KEY.Key_Z):
             axis = (KEY.Key_X, KEY.Key_Y, KEY.Key_Z).index(event.key())
+            if event.modifiers() & MOD.ShiftModifier:  # Blender style: Shift+Z scales X and Y
+                axis = next(key for key, pair in PLANES.items() if axis not in pair)
             self.drag.axis = UNIFORM if self.drag.axis == axis else axis
             self.refresh_drag()
         elif (event.key() == KEY.Key_S and not self.navigation and not self.drag

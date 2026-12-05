@@ -10,7 +10,7 @@ from PySide6.QtCore import QPointF
 from hbeditor.commands.document import Document
 from hbeditor.model.backend import BACKENDS
 from hbeditor.model.meshes import Instance
-from hbeditor.viewport.gizmo import UNIFORM, Drag
+from hbeditor.viewport.gizmo import PLANES, UNIFORM, Drag, handles, hit_test
 
 DATA = Path(os.environ.get("HB_DATA", ""))
 
@@ -36,6 +36,21 @@ def test_gizmo_scale_is_multiplicative_and_uniform():
     drag.axis = 1
     drag.update(QPointF(180, 100), project, snap=True)
     assert drag.preview["a"].scale == pytest.approx((1., 4., 1.))
+
+
+def test_plane_handles_scale_two_axes_and_are_hit_inside():
+    paths = handles(np.zeros(3), 2., "Scale", project)
+    assert set(paths) == {0, 1, 2, UNIFORM, *PLANES}
+    xy = next(k for k, pair in PLANES.items() if pair == (0, 1))
+    # the X-Y square spans .32-.52 of the 2-unit handles: (0.84, 0.84) in world is inside it
+    assert hit_test(paths, project(np.array((.84, .84, 0.)))) == xy
+    assert hit_test(paths, project(np.zeros(3))) == UNIFORM
+    drag = Drag("Scale", xy, project(np.array((.84, .84, 0.))), np.zeros(3), 1., (instance(),), {})
+    drag.update(drag.start + QPointF(50, -50), project, snap=False)  # one handle length out along X+Y
+    assert drag.preview["a"].scale == pytest.approx((2., 4., 1.))
+    drag = Drag("Scale", xy, QPointF(140, 100), np.zeros(3), 1., (instance(),), {}, modal=True)
+    drag.update(QPointF(160, 100), project, snap=False)  # keyboard S with Shift+Z: X and Y only
+    assert drag.preview["a"].scale == pytest.approx((1.5, 3., 1.))
 
 
 needs_data = pytest.mark.skipif(not (DATA / "level1.dat").is_file(), reason="set HB_DATA to the original disc Data")

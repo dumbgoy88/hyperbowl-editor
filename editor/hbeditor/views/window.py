@@ -108,7 +108,8 @@ class MainWindow(QMainWindow):
         workflow = self.workflow
         file = self.menuBar().addMenu("&File")
         for label, slot, key in (
-            ("New Map from Lane…", workflow.open_stage, "Ctrl+N"),
+            ("New Blank Map", workflow.new_blank, "Ctrl+N"),
+            ("New Map from Lane…", workflow.open_stage, "Ctrl+Shift+N"),
             ("Open Project…", workflow.open_project, "Ctrl+O"),
             ("New Demo Lane (editor template)", workflow.new, None),
         ):

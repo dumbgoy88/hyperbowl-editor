@@ -25,7 +25,13 @@ def main() -> int:
     if args.project:
         window.workflow.open_path(args.project)
     window.show()
-    QTimer.singleShot(0, window.workflow.recover_autosave)
+
+    def start() -> None:
+        window.workflow.recover_autosave()
+        if not args.project and window.document.project.backend == "demo":
+            window.workflow.new_blank(ask=False)  # start ready to build (stays on the demo without the game)
+
+    QTimer.singleShot(0, start)
     return app.exec()
 
 

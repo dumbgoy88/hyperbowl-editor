@@ -24,6 +24,10 @@ LAUNCHER = GAME_ROOT / "play-hyperbowl.sh"
 BUTTON = QMessageBox.StandardButton
 
 
+# What a blank map keeps of Classic (regalley_castle_v1v1): ball, pins, the lane (deck, pin deck, guards,
+# backstop, gutters, foul line) and the two lights. Everything else is scenery.
+BLANK_KEEP = tuple(f"regalley_castle_v1v1/{i}" for i in (0, 1, 2, 4, 6))
+
 # levelN.dat (N = the scene the script declares) -> the lane's script number (v5-…sceneM.enc).
 DAT_TO_SCRIPT = {1: 1, 2: 2, 3: 4, 4: 5, 5: 3, 6: 6}
 
@@ -176,6 +180,33 @@ class Workflow(QObject):
             self.window.note(f"Opened {path.name}.")
         except (OSError, ValueError) as error:
             self.fail(error)
+
+    def new_blank(self, ask: bool = True) -> bool:
+        """A bare Classic lane: lane, gutters, pins and ball stay; every piece of scenery is removed.
+
+        Removed scenery keeps its names (the lane script still animates them), so the map installs and plays like
+        any edited lane; Edit > Restore All Removed Geometry brings the scenery back."""
+        folder = self.stage_folder()
+        if folder is None:
+            self.window.note("The game's Data folder wasn't found; set it in File > Preferences to make a blank map.")
+            return False
+        if ask and not self.confirm_discard():
+            return False
+        try:
+            self.replace(BACKENDS["native"].open_stage(folder, 1))
+        except (OSError, ValueError) as error:
+            self.fail(error)
+            return False
+        document = self.window.document
+        keys = [key for key, item in document.node_items().items()
+                if not any(item.path == keep or item.path.startswith(keep + "/") for keep in BLANK_KEEP)]
+        document.remove_geometry(keys)
+        document.undo.clear()
+        document.undo.setClean()
+        self.window.viewport.gl.frame(False)
+        self.window.refresh_title()
+        self.window.note("New blank map (Classic lane, scenery removed). Add shapes from Add, props from Prefabs.")
+        return True
 
     def stage_folder(self) -> Path | None:
         """The game's Data folder when it holds the lane files (the editor reads backed-up originals there)."""

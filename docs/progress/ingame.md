@@ -104,3 +104,14 @@ building (`tokyo/8/6`) across the lane at z = 15 with Solid unticked, and `real_
   (0x41CA72, flag +0x110 = placement field 5), so something later overrides it (candidates: the regalley_start
   fly-through camera, the saved start pose at +0x124, ResetBallPins 0x40A1E0). Open; the editor now says so.
 Restored every install; all installed .dat/.enc files are byte-identical to the disc.
+
+## Test 12 (2026-12-05): PASS. Moving the ball start
+Cause of test 11's failure: each lane's opening fly-through (`anim_load <lane>_start ... flythru-cam`, e.g.
+`RegAlley_start.gaf`) has a `real_ball` track holding the shipped start position in all 30 frames, and the game
+plays it before every ball. `NativeBackend.export` now also rewrites held tracks of moved nodes in the lane's loaded
+GAFs (`model/native_anims.py`; tracks that actually animate are left alone) and eases the fly-through camera onto
+the new start (frame 0 unchanged, last frame shifted by the full move).
+- First run with only the track rewritten: the ball started 14 units forward but the camera stayed behind the old
+  start. Second run with the camera eased: the fly-through ends right behind the moved ball, the roll works, and
+  the second ball starts at the moved point too.
+Restored every install; all installed .dat/.enc/.gaf files are byte-identical to the disc.

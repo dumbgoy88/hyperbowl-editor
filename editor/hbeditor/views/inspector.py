@@ -245,11 +245,11 @@ class Inspector(QScrollArea):
             warning.setStyleSheet("color: #f5cd88")
             layout.addWidget(warning)
         if any(item.label.casefold() == "real_ball" for item in nodes.values()):
-            ball = QLabel("Ball start: moving this point doesn't change where the game starts the ball (checked "
-                          "in-game; the game overrides it). Your edit is saved, but the ball still starts at the "
-                          "lane's usual spot.")
+            ball = QLabel("Ball start: where the ball starts every frame. Moving it also moves the end of the "
+                          "lane's opening fly-through, so the camera finishes right behind the ball (checked "
+                          "in-game).")
             ball.setWordWrap(True)
-            ball.setStyleSheet("color: #f5cd88")
+            ball.setStyleSheet("color: #8b949e")
             layout.addWidget(ball)
         states = {self.document.is_solid(key) for key in nodes} - {None}
         if states and not kinds:

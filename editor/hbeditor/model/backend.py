@@ -155,6 +155,7 @@ def export_level(project: Project) -> dict[str, bytes]:
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)
     files = {level.name: pack.to_bytes()}
+    files.update(retarget_animations(project, pack))
     if project.ball_skin is not None:
         # The balls live in common.dat (shared by every lane). Edited in place: the level above refers to
         # these same objects, and their stream positions don't change.
@@ -162,6 +163,25 @@ def export_level(project: Project) -> dict[str, bytes]:
         apply_ball_skin(pack.common, project.ball_skin)
         files["common.dat"] = pack.common.to_bytes()
     return files
+
+
+def retarget_animations(project: Project, pack) -> dict[str, bytes]:
+    """Moved nodes that the lane's fly-through animations also position (the ball's start point, real_ball):
+    rewrite their tracks so the game uses the new position (in-game test 11)."""
+    from .native_anims import retarget_files
+    from .native_nodes import find, world_matrix
+    moved = {}
+    for edit in project.node_edits:
+        node = find(pack, edit.path)
+        if node is not None:
+            moved[node.name] = world_matrix(pack, edit.path)[:3, 3]
+    if not moved:
+        return {}
+
+    def read(name):
+        path = native_scene.find_file(project.data_dir, name)
+        return None if path is None else (path.name, path.read_bytes())
+    return retarget_files(read, project.stage.text, moved)
 
 
 BACKENDS: dict[str, ProjectBackend] = {"demo": DemoBackend(), "native": NativeBackend()}

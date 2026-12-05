@@ -5,15 +5,15 @@ from math import radians, tan
 import numpy as np
 from OpenGL import GL as gl
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen, QPolygonF, QSurfaceFormat
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QImage, QPainter, QPen, QPolygonF, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
-from PySide6.QtWidgets import QLabel, QStackedLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QStackedLayout, QWidget
 
 from ..commands.document import Document
 from ..model.native_nodes import NodeEdit
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
-from .gizmo import COLORS, Drag, handles, hit_test
+from .gizmo import COLORS, UNIFORM, Drag, handles, hit_test
 from .renderer import Renderer
 
 ASSET_MIME = "application/x-hbeditor-model"
@@ -241,9 +241,17 @@ class GLViewport(QOpenGLWidget):
         selected, center, size = self.gizmo()
         if selected:
             paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
+            if self.drag and self.drag.modal:
+                paths = {}
             for axis, points in paths.items():
                 color = QColor(COLORS[axis])
                 painter.setPen(QPen(color, 2.5))
+                if axis == UNIFORM:
+                    fill = QColor(color)
+                    fill.setAlpha(150 if self.drag and self.drag.axis == UNIFORM else 60)
+                    painter.setBrush(fill)
+                    painter.drawPolygon(QPolygonF(points))
+                    continue
                 painter.drawPolyline(QPolygonF(points))
                 if self.tool == "Scale":
                     p = points[-1]
@@ -255,6 +263,12 @@ class GLViewport(QOpenGLWidget):
                     sides = [-10 * direction + side * 4 * normal for side in (-1, 1)]
                     painter.setBrush(color)
                     painter.drawPolygon(QPolygonF([tip, *(tip + QPointF(*side) for side in sides)]))
+        if self.drag and self.drag.mode == "Scale":
+            axis = "all axes" if self.drag.axis == UNIFORM else "XYZ"[self.drag.axis]
+            hint = (f"Scale ×{self.drag.factor:.2f} ({axis})" + ("   X/Y/Z lock an axis · click or Enter applies · "
+                                                                  "Esc or right-click cancels · Shift snaps 0.1"
+                                                                  if self.drag.modal else ""))
+            painter.drawImage(QPointF(14, 34), overlay_text(hint, "#e6edf3", ratio))
         right, up, _ = self.camera.basis
         origin = QPointF(self.width() - 45, self.height() - 39)
         for axis, label in enumerate("XYZ"):
@@ -281,6 +295,12 @@ class GLViewport(QOpenGLWidget):
     def mousePressEvent(self, event) -> None:
         self.setFocus()
         self.previous = event.position()
+        if self.drag and self.drag.modal:
+            if event.button() == BUTTON.LeftButton:
+                self.commit_drag()
+            else:
+                self.cancel_drag()
+            return
         if event.button() == BUTTON.RightButton:
             self.navigation = "Fly"
             self.fly_timer.start()
@@ -305,14 +325,22 @@ class GLViewport(QOpenGLWidget):
         if self.navigation:
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
+    def refresh_drag(self, point: QPointF | None = None, snap: bool | None = None) -> None:
+        if not self.drag:
+            return
+        point = point if point is not None else QPointF(self.mapFromGlobal(QCursor.pos()))
+        if snap is None:
+            snap = self.snap or bool(QApplication.keyboardModifiers() & MOD.ShiftModifier)
+        matrix = self.view_matrix()
+        self.drag.update(point, lambda p: self.project(p, matrix), snap, self.grid_size)
+        self.update()
+
     def mouseMoveEvent(self, event) -> None:
         point = event.position()
         delta = point - self.previous
         self.previous = point
         if self.drag:
-            matrix = self.view_matrix()
-            self.drag.update(point, lambda p: self.project(p, matrix),
-                             self.snap or bool(event.modifiers() & MOD.ShiftModifier), self.grid_size)
+            self.refresh_drag(point, self.snap or bool(event.modifiers() & MOD.ShiftModifier))
         elif self.navigation == "Pan":
             self.camera.pan(delta.x(), delta.y(), self.height())
         elif self.navigation:
@@ -322,7 +350,28 @@ class GLViewport(QOpenGLWidget):
         self.update()
 
     def mouseReleaseEvent(self, event) -> None:
-        if self.drag and event.button() == BUTTON.LeftButton:
+        if self.drag and not self.drag.modal and event.button() == BUTTON.LeftButton:
+            self.commit_drag()
+        end = {"Orbit": BUTTON.LeftButton, "Pan": BUTTON.MiddleButton, "Fly": BUTTON.RightButton}
+        if end.get(self.navigation) == event.button():
+            self.stop_navigation()
+
+    def cancel_drag(self) -> None:
+        self.drag = None
+        self.update()
+
+    def start_modal_scale(self) -> bool:
+        """Keyboard S: scale the selection by moving the mouse toward or away from it."""
+        selected, center, size = self.gizmo()
+        if not selected:
+            return False
+        cursor = QPointF(self.mapFromGlobal(QCursor.pos()))
+        self.drag = Drag("Scale", UNIFORM, cursor, center, size, selected, {}, modal=True)
+        self.update()
+        return True
+
+    def commit_drag(self) -> None:
+        if self.drag:
             drag, self.drag = self.drag, None
             nodes = self.document.node_items()
             node_edits = {
@@ -345,9 +394,6 @@ class GLViewport(QOpenGLWidget):
             if edits:
                 self.document.change(self.document.stage.update(edits), f"{drag.mode} selection")
             self.update()
-        end = {"Orbit": BUTTON.LeftButton, "Pan": BUTTON.MiddleButton, "Fly": BUTTON.RightButton}
-        if end.get(self.navigation) == event.button():
-            self.stop_navigation()
 
     def stop_navigation(self) -> None:
         self.navigation = ""
@@ -370,8 +416,16 @@ class GLViewport(QOpenGLWidget):
         if self.navigation == "Fly" and event.key() in FLY_KEYS:
             self.keys.add(event.key())
         elif event.key() == KEY.Key_Escape and self.drag:
-            self.drag = None
-            self.update()
+            self.cancel_drag()
+        elif self.drag and self.drag.modal and event.key() in (KEY.Key_Return, KEY.Key_Enter):
+            self.commit_drag()
+        elif self.drag and self.drag.modal and event.key() in (KEY.Key_X, KEY.Key_Y, KEY.Key_Z):
+            axis = (KEY.Key_X, KEY.Key_Y, KEY.Key_Z).index(event.key())
+            self.drag.axis = UNIFORM if self.drag.axis == axis else axis
+            self.refresh_drag()
+        elif (event.key() == KEY.Key_S and not self.navigation and not self.drag
+              and event.modifiers() in (MOD.NoModifier, MOD.KeypadModifier) and self.start_modal_scale()):
+            pass
         else:
             super().keyPressEvent(event)
 

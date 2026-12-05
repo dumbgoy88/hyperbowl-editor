@@ -1,0 +1,74 @@
+"""Object copy/paste, mouse scaling (gizmo + keyboard S), and splitting the lane to reach the backstop."""
+import os
+from pathlib import Path
+import shutil
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QPointF
+
+from hbeditor.commands.document import Document
+from hbeditor.model.backend import BACKENDS
+from hbeditor.model.meshes import Instance
+from hbeditor.viewport.gizmo import UNIFORM, Drag
+
+DATA = Path(os.environ.get("HB_DATA", ""))
+
+
+def instance(scale=(1., 2., 1.)):
+    return Instance("a", "box", (0., 0., 0.), (0., 0., 0.), scale)
+
+
+def project(point):
+    return QPointF(100 + point[0] * 50, 100 - point[1] * 50)
+
+
+def test_gizmo_scale_is_multiplicative_and_uniform():
+    drag = Drag("Scale", 0, QPointF(150, 100), np.zeros(3), 1., (instance(),), {})
+    drag.update(QPointF(200, 100), project, snap=False)  # handle dragged to twice its length
+    assert drag.preview["a"].scale == pytest.approx((2., 2., 1.))
+    drag = Drag("Scale", UNIFORM, QPointF(100, 100), np.zeros(3), 1., (instance(),), {})
+    drag.update(QPointF(250, 100), project, snap=False)  # 150 px right doubles everything
+    assert drag.preview["a"].scale == pytest.approx((2., 4., 2.))
+    drag = Drag("Scale", UNIFORM, QPointF(140, 100), np.zeros(3), 1., (instance(),), {}, modal=True)
+    drag.update(QPointF(160, 100), project, snap=False)  # keyboard S: 60 px from centre vs 40 px at the start
+    assert drag.preview["a"].scale == pytest.approx((1.5, 3., 1.5))
+    drag.axis = 1
+    drag.update(QPointF(180, 100), project, snap=True)
+    assert drag.preview["a"].scale == pytest.approx((1., 4., 1.))
+
+
+needs_data = pytest.mark.skipif(not (DATA / "level1.dat").is_file(), reason="set HB_DATA to the original disc Data")
+
+
+@pytest.fixture()
+def document(qtbot, tmp_path):
+    target = tmp_path / "Data"
+    target.mkdir()
+    for name in ("level1.dat", "common.dat", "v5-regalleyscene1.enc", "v5-commonscenes.enc"):
+        shutil.copy(DATA / name, target / name)
+    return Document(BACKENDS["native"].open_stage(target, 1))
+
+
+@needs_data
+def test_paste_nodes_moves_copies_in_one_undo_step(document):
+    key = next(k for k, v in document.node_items().items() if v.label == "towers_front")
+    pivot = np.asarray(document.node_items()[key].pivot)
+    pasted = document.paste_nodes([key], (5., 0., -3.))
+    assert len(pasted) == 1 and document.selection == set(pasted)
+    assert np.allclose(document.node_pose(pasted[0]).position, pivot + (5., 0., -3.))
+    document.undo.undo()
+    assert pasted[0] not in document.node_items()
+
+
+@needs_data
+def test_backstop_can_be_split_out_moved_and_removed(document):
+    lane = next(k for k, v in document.node_items().items() if v.label == "lain")
+    assert document.can_expand(lane)
+    document.expand_node(lane)
+    key, item = next((k, v) for k, v in document.node_items().items() if v.label == "back_stop")
+    document.move_nodes({key: (0., 0., -2.)}, "Move")
+    assert document.node_pose(key).position[2] == pytest.approx(item.pivot[2] - 2.)
+    document.select({key})
+    assert document.delete_nodes()
+    assert item.path in document.project.removed_nodes

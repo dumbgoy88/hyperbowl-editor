@@ -120,7 +120,7 @@ def test_gl_pick_and_buffers_when_context_available(window, qtbot):
 @pytest.mark.parametrize(("tool", "attribute", "delta", "expected"), [
     ("Move", "position", QPointF(28, 0), .25),
     ("Rotate", "rotation", QPointF(-100, 100), 90.),
-    ("Scale", "scale", QPointF(28, 0), 1.25),
+    ("Scale", "scale", QPointF(28, 0), 1.3),  # scale multiplies, snapped to 0.1 steps
 ])
 def test_gizmo_preview_snaps(window, tool, attribute, delta, expected):
     item = next(item for item in window.viewport.gl.items if item.model == "LaneDeck")

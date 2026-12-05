@@ -151,6 +151,22 @@ class Document(QObject):
         project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
         self.change(project, "Duplicate", new_keys)
 
+    def paste_nodes(self, keys, offset=(0., 0., 0.)) -> list[str]:
+        """Copy the level nodes `keys` (still in the stage) and move the copies by `offset`, as one undo step."""
+        keys = [key for key in keys if key in self.node_items()]
+        if not keys:
+            return []
+        self.undo.beginMacro("Paste")
+        try:
+            self.select(set(keys))
+            self.duplicate_nodes()
+            pasted = sorted(self.selection - set(keys))
+            if pasted and any(offset):
+                self.move_nodes({key: tuple(map(float, offset)) for key in pasted}, "Paste")
+        finally:
+            self.undo.endMacro()
+        return pasted
+
     def unique_name(self, stem: str) -> str:
         names = {item.label for item in self.node_items().values()} | {c.name for c in self.project.node_copies}
         stem = "".join(ch if ch.isalnum() or ch in "_-" else "_" for ch in stem)[:40] or "prefab"

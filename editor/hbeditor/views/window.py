@@ -142,13 +142,14 @@ class MainWindow(QMainWindow):
         redo.setShortcuts([QKeySequence("Ctrl+Shift+Z"), QKeySequence("Ctrl+Y")])
         edit.addActions([undo, redo])
         edit.addSeparator()
-        edit.addAction(self.action("Copy Selection", self.copy, "Ctrl+C"))
-        edit.addAction(self.action("Paste Commands", self.paste, "Ctrl+V"))
+        edit.addAction(self.action("Copy", self.copy, "Ctrl+C"))
+        edit.addAction(self.action("Paste", self.paste, "Ctrl+V"))
         edit.addAction(self.action("Duplicate Selection", self.duplicate, "Ctrl+D"))
         edit.addAction(self.action("Duplicate Array…", self.duplicate_array, "Ctrl+Shift+D"))
         edit.addAction(self.action("Delete Selection", self.delete, "Delete"))
         edit.addSeparator()
         edit.addAction(self.action("Drop to Floor", self.drop_to_floor, "End"))
+        edit.addAction(self.action("Scale with Mouse  (S in the 3D view)", self.scale_with_mouse))
         edit.addAction(self.action("Reset Transform", self.reset_transform))
         edit.addAction(self.action("Restore All Removed Geometry", self.restore_removed))
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
@@ -292,18 +293,58 @@ class MainWindow(QMainWindow):
         self.viewport.gl.mode = mode
         self.viewport.gl.update()
 
+    NODE_CLIPBOARD = "hbeditor-objects:"
+
     def copy(self) -> None:
-        if text := self.document.copy():
+        """Ctrl+C: selected objects (pasted with Ctrl+V where the mouse points), else script commands as text."""
+        if nodes := self.document.selected_nodes():
+            self.copied_nodes = list(nodes)
+            QApplication.clipboard().setText(f"{self.NODE_CLIPBOARD}{len(nodes)}")
+            self.note(f"Copied {len(nodes)} object{'s' * (len(nodes) != 1)}. Ctrl+V pastes where the mouse points.")
+        elif text := self.document.copy():
             QApplication.clipboard().setText(text)
 
+    def paste_point(self):
+        """The surface under the mouse when it's over the 3D view, else where the camera looks."""
+        gl = self.viewport.gl
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QCursor
+        local = QPointF(gl.mapFromGlobal(QCursor.pos()))
+        if gl.isVisible() and gl.rect().contains(local.toPoint()):
+            if (hit := gl.surface(local)) is not None:
+                return hit
+        return self.view_point()
+
     def paste(self) -> None:
-        self.document.paste(QApplication.clipboard().text())
+        text = QApplication.clipboard().text()
+        keys = getattr(self, "copied_nodes", [])
+        if not text.startswith(self.NODE_CLIPBOARD):
+            self.document.paste(text)
+            return
+        from ..viewport.raycast import instance_bounds
+        by_id = {item.id: item for item in self.document.instances()}
+        bounds = [b for k in keys if k in by_id and (b := instance_bounds(self.document, by_id[k])) is not None]
+        offset = (0., 0., 0.)
+        if bounds:
+            lo = np.min([b[0] for b in bounds], axis=0)
+            hi = np.max([b[1] for b in bounds], axis=0)
+            base = np.array([(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2])
+            offset = tuple(float(v) for v in np.asarray(self.paste_point()) - base)
+        pasted = self.document.paste_nodes(keys, offset)
+        self.note(f"Pasted {len(pasted)} object{'s' * (len(pasted) != 1)}." if pasted
+                  else "Nothing to paste: the copied objects are no longer in this map.")
 
     def duplicate(self) -> None:
         if self.document.selected_nodes():
             self.document.duplicate_nodes()
             return
         self.document.paste(self.document.copy(), "Duplicate selection")
+
+    def scale_with_mouse(self) -> None:
+        gl = self.viewport.gl
+        gl.setFocus()
+        if not gl.start_modal_scale():
+            self.note("Select something to scale first.")
 
     def ensure_stage(self, what: str) -> bool:
         """True once a game stage is open; otherwise offer to open one (the demo template can't hold additions)."""

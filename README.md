@@ -10,6 +10,12 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-04 22:44 EST** · **Blank maps, copy/paste, mouse scaling.** The editor now starts on a blank map
+  (Classic's lane, gutters, pins and ball, no scenery); **File → New Blank Map** (Ctrl+N) makes another and
+  **New Map from Lane…** (Ctrl+Shift+N) starts from a full lane. **Open** (Ctrl+O) also opens the game's lane files.
+  **Ctrl+C / Ctrl+V** copy objects and paste them where the mouse points. Scaling is by mouse: drag the Scale gizmo's
+  centre square to grow or shrink evenly, or press **S** in the 3D view and move the mouse (X/Y/Z lock an axis,
+  click applies, Esc cancels). Fly-mode mouse look is no longer inverted.
 - **2026-12-04 12:16 EST** · **Prefabs from every lane.** A new *Prefabs* panel holds 83 props from all six lanes
   plus the bowling set, each with a textured thumbnail: Tokyo Tower, taxis, cable cars, Roman columns and statues, the
   ship's cannon and wheel, redwoods, a fire hydrant, the winner's trophy. Drag one onto the lane and it lands on the

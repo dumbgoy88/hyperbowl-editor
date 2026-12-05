@@ -150,22 +150,48 @@ class Workflow(QObject):
         except (OSError, ValueError) as error:
             self.fail(error)
 
+    def stage_folder(self) -> Path | None:
+        """The game's Data folder when it holds the lane files (the editor reads backed-up originals there)."""
+        from ..model.native_scene import find_file
+        folder = self.target
+        try:
+            return folder if find_file(folder, "level1.dat") and find_file(folder, "common.dat") else None
+        except (OSError, ValueError):
+            return None
+
     def open_stage(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self.window, "Select HyperBowl Data folder", str(self.target))
-        if not folder:
-            return
+        """Start a map from one of the game's six lanes (no folder dialog when the game is installed)."""
         # In-game lane names, in the order of the shipped script files (STAGE_FILE_NAMES).
         lanes = ("Classic", "Pins of Rome", "Yosemite", "High Seas", "San Francisco 2099", "Tokyo")
         stages = [f"{lane}   ({name})" for lane, name in zip(lanes, STAGE_FILE_NAMES)]
-        choice, ok = QInputDialog.getItem(self.window, "Open game stage", "Lane", stages, 0, False)
-        if ok and self.confirm_discard():
+        other = "Other Data folder…"
+        folder = self.stage_folder()
+        choice = None
+        if folder is not None:
+            choice, ok = QInputDialog.getItem(
+                self.window, "New map from a lane",
+                "Start from which lane? The game's files stay untouched until you Install.",
+                [*stages, other], 0, False)
+            if not ok:
+                return
+        if choice is None or choice == other:
+            picked = QFileDialog.getExistingDirectory(
+                self.window, "Select the HyperBowl Data folder (the one with level1.dat)", str(self.target))
+            if not picked:
+                return
+            folder = Path(picked)
+            choice, ok = QInputDialog.getItem(self.window, "New map from a lane", "Start from which lane?",
+                                              stages, 0, False)
+            if not ok:
+                return
+        if self.confirm_discard():
             try:
-                project = BACKENDS["native"].open_stage(Path(folder), stages.index(choice) + 1)
+                project = BACKENDS["native"].open_stage(folder, stages.index(choice) + 1)
                 self.replace(project)
                 from ..model.pristine import original
                 note = f"Opened {project.script_name}. Use Save Project to keep an editable copy."
-                if original(Path(folder), project.script_name) or original(
-                        Path(folder), f"level{project.stage.scene_index}.dat"):
+                if original(folder, project.script_name) or original(
+                        folder, f"level{project.stage.scene_index}.dat"):
                     note += " This folder holds an installed edit; the editor reads the backed-up originals."
                 self.window.note(note)
             except (OSError, ValueError) as error:

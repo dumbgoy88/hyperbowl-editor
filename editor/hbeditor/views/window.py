@@ -108,9 +108,9 @@ class MainWindow(QMainWindow):
         workflow = self.workflow
         file = self.menuBar().addMenu("&File")
         for label, slot, key in (
-            ("New Bowling Lane", workflow.new, "Ctrl+N"),
+            ("New Map from Lane…", workflow.open_stage, "Ctrl+N"),
             ("Open Project…", workflow.open_project, "Ctrl+O"),
-            ("Open Game Stage…", workflow.open_stage, "Ctrl+Shift+O"),
+            ("New Demo Lane (editor template)", workflow.new, None),
         ):
             file.addAction(self.action(label, slot, key))
         recent = file.addMenu("Recent Projects")

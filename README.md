@@ -99,7 +99,7 @@ The arrow keys change ball sensitivity, and ESC pauses or quits.
 
 Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 
-1. **File → Open Game Stage** → keep the suggested folder → pick a lane (e.g. *Classic*).
+1. **File → New Map from Lane…** (Ctrl+N) → pick a lane (e.g. *Classic*). The installed game folder is used automatically; "Other Data folder…" picks another.
 2. **Look around:** Alt + left-drag to orbit, middle-drag to pan, the wheel to zoom. Hold the right mouse button and
    use WASD to fly (Q/E down/up). **F** frames the selection, Ctrl+7/1/3 look from the top/front/side, and **H**
    hides the selection (Shift+H isolates it, Alt+H shows everything again).

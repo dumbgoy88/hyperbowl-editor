@@ -186,7 +186,7 @@ class PrefabPanel(QWidget):
     def refresh(self) -> None:
         self.pending.clear()
         if self.sources is None:
-            self.message.setText("Open a game stage (File › Open Game Stage) to place props from all six lanes.")
+            self.message.setText("Start a map from a game lane (File › New Map from Lane…, Ctrl+N) to place props from all six lanes.")
             self.stack.setCurrentWidget(self.message)
             self.show_details()
             return

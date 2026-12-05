@@ -24,6 +24,21 @@ LAUNCHER = GAME_ROOT / "play-hyperbowl.sh"
 BUTTON = QMessageBox.StandardButton
 
 
+# levelN.dat (N = the scene the script declares) -> the lane's script number (v5-…sceneM.enc).
+DAT_TO_SCRIPT = {1: 1, 2: 2, 3: 4, 4: 5, 5: 3, 6: 6}
+
+
+def lane_index(name: str) -> int | None:
+    """Lane number for a game file name: v5-…sceneM.enc -> M, levelN.dat -> its script's M."""
+    import re
+    name = name.lower()
+    if match := re.fullmatch(r"v5-[a-z]+scene([1-6])\.enc", name):
+        return int(match[1])
+    if match := re.fullmatch(r"level([1-6])\.dat", name):
+        return DAT_TO_SCRIPT[int(match[1])]
+    return None
+
+
 class Workflow(QObject):
     def __init__(self, window) -> None:
         super().__init__(window)
@@ -134,10 +149,22 @@ class Workflow(QObject):
             self.window.note("Created a stage from the Bowling Lane template.")
 
     def open_project(self) -> None:
-        filename, _ = QFileDialog.getOpenFileName(self.window, "Open HyperBowl project", "",
-                                                   "HyperBowl projects (*.hbproj)")
-        if filename:
-            self.open_path(Path(filename))
+        start = str(self.stage_folder() or "")
+        filename, _ = QFileDialog.getOpenFileName(
+            self.window, "Open a project or a game lane", start,
+            "Projects and game lanes (*.hbproj *.enc *.dat);;HyperBowl projects (*.hbproj);;"
+            "Game lanes (v5-*scene*.enc level*.dat)")
+        if not filename:
+            return
+        path = Path(filename)
+        if path.suffix.lower() == ".hbproj":
+            self.open_path(path)
+        elif (index := lane_index(path.name)) is not None:
+            if self.confirm_discard():
+                self.open_lane(path.parent, index)
+        else:
+            self.fail(ValueError(f"{path.name} isn't a lane. Pick a v5-…sceneN.enc or levelN.dat file "
+                                 "(common.dat and v5-commonscenes.enc are shared by every lane)."))
 
     def open_path(self, path: Path) -> None:
         if not self.confirm_discard():
@@ -185,17 +212,21 @@ class Workflow(QObject):
             if not ok:
                 return
         if self.confirm_discard():
-            try:
-                project = BACKENDS["native"].open_stage(folder, stages.index(choice) + 1)
-                self.replace(project)
-                from ..model.pristine import original
-                note = f"Opened {project.script_name}. Use Save Project to keep an editable copy."
-                if original(folder, project.script_name) or original(
-                        folder, f"level{project.stage.scene_index}.dat"):
-                    note += " This folder holds an installed edit; the editor reads the backed-up originals."
-                self.window.note(note)
-            except (OSError, ValueError) as error:
-                self.fail(error)
+            self.open_lane(folder, stages.index(choice) + 1)
+
+    def open_lane(self, folder: Path, index: int) -> None:
+        """Open lane `index` (1-6, the number in its v5-…sceneN.enc script) from a Data folder."""
+        try:
+            project = BACKENDS["native"].open_stage(folder, index)
+            self.replace(project)
+            from ..model.pristine import original
+            note = f"Opened {project.script_name}. Use Save Project to keep an editable copy."
+            if original(folder, project.script_name) or original(
+                    folder, f"level{project.stage.scene_index}.dat"):
+                note += " This folder holds an installed edit; the editor reads the backed-up originals."
+            self.window.note(note)
+        except (OSError, ValueError) as error:
+            self.fail(error)
 
     def save(self, choose: bool = False) -> bool:
         path = self.path

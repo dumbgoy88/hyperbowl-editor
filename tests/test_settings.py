@@ -63,6 +63,8 @@ def test_physics_edit(classic):
 
 def test_settings_dock_edits_through_undo(qtbot, tmp_path):
     import shutil
+    import shiboken6
+    from PySide6.QtCore import Qt
     from hbeditor.model.backend import BACKENDS
     from hbeditor.views.window import MainWindow
     data = tmp_path / "Data"
@@ -77,7 +79,8 @@ def test_settings_dock_edits_through_undo(qtbot, tmp_path):
     spin = next(w for w in window.settings.findChildren(QSpinBox) if w.suffix() == " s")
     assert spin.value() == 25
     spin.setValue(60)
-    spin.editingFinished.emit()
+    qtbot.keyClick(spin, Qt.Key.Key_Return)
+    assert shiboken6.isValid(spin)
     assert "bowl_time" in window.document.stage.text and "\t60" not in window.document.stage.text
     assert value(read_settings(window.document.stage), "bowl_time").value == "60"
     window.document.undo.undo()

@@ -33,6 +33,8 @@ def window(qtbot, monkeypatch, tmp_path):
 
 
 def test_script_and_property_share_undo(window, qtbot):
+    import shiboken6
+
     stage = window.document.stage
     ball = next(record for record in stage.records if record.label == "Bowling_Ball")
     window.document.select({ball.id})
@@ -42,14 +44,20 @@ def test_script_and_property_share_undo(window, qtbot):
     qtbot.keyClicks(field, "Practice_Ball")
     qtbot.keyClick(field, Qt.Key.Key_Return)
     assert "entity Practice_Ball Ball" in window.script.toPlainText()
-    assert window.outliner.items[ball.id].text(0) == "Practice_Ball"
+    qtbot.waitUntil(lambda: window.outliner.items[ball.id].text(0) == "Practice_Ball")
 
     window.script.moveCursor(QTextCursor.MoveOperation.End)
     qtbot.keyClicks(window.script, ";note")
     assert window.document.stage.text.endswith(";note")
     assert window.document.undo.count() == 2
+    text_document = window.script.document()
     qtbot.keyClick(window.script, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    assert shiboken6.isValid(window.script) and shiboken6.isValid(text_document)
     assert window.document.stage.text.endswith("pins.wav\n")
+    qtbot.keyClick(window.script, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+    assert shiboken6.isValid(window.script) and shiboken6.isValid(text_document)
+    assert window.script.toPlainText().endswith(";note")
+    window.document.undo.undo()
     window.document.undo.undo()
     assert window.script.toPlainText() == normalized(stage.text)
 

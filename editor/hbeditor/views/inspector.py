@@ -43,7 +43,8 @@ class Inspector(QScrollArea):
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
         if nodes and not selected:
             signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits,
-                         self.document.project.expanded_nodes, self.document.project.texture_edits)
+                         self.document.project.expanded_nodes, self.document.project.texture_edits,
+                         self.document.project.removed_nodes)
             if signature != self.signature:
                 self.signature = signature
                 self.node_panel(nodes)

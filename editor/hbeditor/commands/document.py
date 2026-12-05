@@ -429,8 +429,15 @@ class Document(QObject):
                 continue
             edit = edits.get(item.path)
             pose = (edit.position, edit.rotation, edit.scale) if edit else (item.pivot, (0., 0., 0.), (1., 1., 1.))
+            if self.node_kind(key):
+                pose = (*pose[:2], (1., 1., 1.))  # a light/marker has no shape in the game: scaling shows nothing
             added.append(Instance(key, key, *pose, transformable=True))
         return kept + tuple(added)
+
+    def node_kind(self, key: str) -> str:
+        """'light' / 'marker' for level nodes with nothing visible in the game, else ''."""
+        kind = getattr(self.provider, "node_kind", None)
+        return kind(key) if kind else ""
 
     def node_label(self, key: str) -> str:
         item = self.node_items().get(key)

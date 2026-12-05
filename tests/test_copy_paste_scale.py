@@ -138,3 +138,17 @@ def test_node_panel_buttons_survive_their_rebuild(qtbot, document):
     document.select({lane})
     click("Restore geometry")
     assert not document.is_removed(lane)
+
+
+@needs_data
+def test_lights_are_flagged_and_the_ball_start_shows_a_ball(document):
+    from hbeditor.model.native_mesh import MARKER
+    items = {v.label: k for k, v in document.node_items().items()}
+    light = items["light-green"]
+    assert document.node_kind(light) == "light"
+    document.set_node_edits({document.node_items()[light].path: document.node_pose(light).__class__(
+        document.node_items()[light].path, (0., 4., -12.), (0., 0., 0.), (8., 50., 16.))}, "Scale")
+    shown = next(i for i in document.instances() if i.id == light)
+    assert shown.scale == (1., 1., 1.)  # a light has no shape in the game: the marker doesn't grow
+    ball = document.provider.meshes(items["real_ball"])
+    assert ball and ball[0] is not MARKER and document.node_kind(items["real_ball"]) == ""

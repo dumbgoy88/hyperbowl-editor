@@ -124,9 +124,15 @@ class Outliner(QWidget):
                     for key, node in nodes.items():
                         depth = node.path.count("/") - 1
                         text = "   " * depth + ("› " if depth else "") + node.label
+                        kind = self.document.node_kind(key)
+                        text += f"  ({kind})" if kind else ""
                         item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
+                        if kind:
+                            item.setForeground(0, QColor("#d29922"))
+                            item.setToolTip(0, f"{node.label}: a {kind}, invisible in the game (the orange marker "
+                                               "is only shown in the editor). Use Add or Prefabs to build things.")
                         if node.path in removed:
                             font = item.font(0)
                             font.setStrikeOut(True)

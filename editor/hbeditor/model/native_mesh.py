@@ -144,7 +144,17 @@ class NativeMeshes:
                         for mesh, local in geometry(part, base):
                             self.add_mesh(batches, mesh, local)
         meshes = tuple(self.batch(material, parts) for material, parts in batches.items())
-        return meshes or (marker_cube(),)
+        return meshes or (MARKER,)
+
+    def node_kind(self, key: str) -> str:
+        """'light' or 'marker' for nodes with nothing to see in the game (drawn as a small orange cube), else ''."""
+        meshes = self.meshes(key)
+        if len(meshes) != 1 or meshes[0] is not MARKER:
+            return ""
+        node = self._nodes[key][1]
+        # Real light nodes, or empty points the stage script hangs its lights on by name (e.g. reg-light).
+        lights = [n for n in node.walk() if n.light_fields is not None or n.tag & 16 or "light" in n.name.casefold()]
+        return "light" if lights else "marker"
 
     def common_script(self) -> str:
         if self.directory is None:
@@ -235,7 +245,7 @@ def material_surface(material) -> tuple[np.ndarray | None, tuple[float, float, f
 
 def placed_models(*scripts: str) -> dict[str, str]:
     """node name -> model root, via placement(name -> node) + object(name -> model index) + load(index -> file)."""
-    placements, objects, loads = {}, {}, {}
+    placements, objects, classes, loads = {}, {}, {}, {}
     for text in scripts:
         for line in text.splitlines():
             tokens = line.split(";", 1)[0].split()
@@ -247,6 +257,7 @@ def placed_models(*scripts: str) -> dict[str, str]:
                     placements[tokens[1].casefold()] = tokens[4].casefold()
                 elif command == "object" and len(tokens) >= 4:
                     objects[tokens[1].casefold()] = int(tokens[3])
+                    classes[tokens[1].casefold()] = tokens[2].casefold()
                 elif command == "load" and len(tokens) >= 3:
                     loads.setdefault(int(tokens[2]), tokens[1].casefold())
             except ValueError:
@@ -256,7 +267,12 @@ def placed_models(*scripts: str) -> dict[str, str]:
         index = objects.get(name)
         if index is not None and index >= 0 and index in loads:
             result[node] = loads[index]
+        elif index == -1 and classes.get(name) == "cbowlingball" and PLAYER_BALL in loads.values():
+            result[node] = PLAYER_BALL  # the ball you pick at the start; ball_c is the game's first choice
     return result
+
+
+PLAYER_BALL = "ball_c"
 
 
 def highest_lod(model):
@@ -291,3 +307,6 @@ def marker_cube(half: float = .12) -> Mesh:
     return Mesh(np.asarray(positions, np.float32), np.asarray(indices, np.uint32),
                 np.zeros((len(positions), 2), np.float32), np.asarray(normals, np.float32),
                 None, (1., .55, .1))
+
+
+MARKER = marker_cube()

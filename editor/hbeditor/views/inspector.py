@@ -233,6 +233,16 @@ class Inspector(QScrollArea):
         note = QLabel("Level geometry node (levelN.dat). Transforms are applied to the pack on Install.")
         note.setWordWrap(True)
         layout.addWidget(note)
+        kinds = {self.document.node_kind(key) for key in nodes} - {""}
+        if kinds:
+            what = "a light" if kinds == {"light"} else "a marker" if len(nodes) == 1 else "lights or markers"
+            warning = QLabel(f"{'This is' if len(nodes) == 1 else 'The selection includes'} {what}: it has no "
+                             "shape in the game. The orange cube is only an editor marker, so scaling it shows "
+                             "nothing in-game. To build something, use Add (Box, Plane, Ramp, Cylinder) or a "
+                             "prop from Prefabs.")
+            warning.setWordWrap(True)
+            warning.setStyleSheet("color: #f5cd88")
+            layout.addWidget(warning)
         edits = {edit.path: edit for edit in self.document.project.node_edits}
 
         def pose(item):

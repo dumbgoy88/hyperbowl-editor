@@ -304,10 +304,23 @@ class MainWindow(QMainWindow):
             return
         self.document.paste(self.document.copy(), "Duplicate selection")
 
+    def ensure_stage(self, what: str) -> bool:
+        """True once a game stage is open; otherwise offer to open one (the demo template can't hold additions)."""
+        if self.document.project.backend == "native":
+            return True
+        from PySide6.QtWidgets import QMessageBox
+        answer = QMessageBox.question(
+            self, "Open a game stage",
+            f"{what} are added to one of the game's lanes, and the Bowling Lane template is only a demo.\n\n"
+            "Open a game stage now?", QMessageBox.StandardButton.Open | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Open)
+        if answer == QMessageBox.StandardButton.Open:
+            self.workflow.open_stage()
+        return self.document.project.backend == "native"
+
     def add_primitive(self, kind: str) -> None:
         """Add a shape at the camera's focus point, resting on the ground plane (y = 0)."""
-        if self.document.project.backend != "native":
-            self.note("Open a game stage (File > Open Game Stage) to add shapes.")
+        if not self.ensure_stage("Shapes"):
             return
         x, _, z = (float(v) for v in self.viewport.gl.camera.target)
         size = (4., .1, 4.) if kind == "plane" else (2., 2., 2.)
@@ -330,8 +343,7 @@ class MainWindow(QMainWindow):
         self.drop_prefab(scene, path, label, self.view_point())
 
     def drop_prefab(self, scene: int, path: str, label: str, position) -> None:
-        if self.document.project.backend != "native":
-            self.note("Open a game stage (File > Open Game Stage) to place props.")
+        if not self.ensure_stage("Props"):
             return
         stem = "".join(word.capitalize() for word in label.replace("’", "").split()) if label else ""
         try:

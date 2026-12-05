@@ -33,7 +33,11 @@ class SettingsPanel(QScrollArea):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(10)
+        old = self.takeWidget()  # deleted later: an edit committed from one of its inputs rebuilds this panel
         self.setWidget(panel)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
         if self.document.project.backend != "native":
             layout.addWidget(QLabel("Open a game stage to edit its settings."))
             layout.addStretch()

@@ -72,3 +72,25 @@ def test_backstop_can_be_split_out_moved_and_removed(document):
     document.select({key})
     assert document.delete_nodes()
     assert item.path in document.project.removed_nodes
+
+
+@needs_data
+def test_enter_in_a_properties_number_box_does_not_crash(qtbot, document):
+    """Enter commits the value and rebuilds the panel; the box handling the key must outlive the rebuild."""
+    import shiboken6
+    from PySide6.QtCore import Qt
+    from hbeditor.views.inspector import DecimalInput, Inspector
+    inspector = Inspector(document, lambda message: None)
+    qtbot.addWidget(inspector)
+    inspector.show()
+    lane = next(k for k, v in document.node_items().items() if v.label == "lain")
+    document.select({lane})
+    for value in ("2", "3"):
+        box = [b for b in inspector.widget().findChildren(DecimalInput) if b.prefix() == "Z "][-1]
+        box.setFocus()
+        box.selectAll()
+        qtbot.keyClicks(box, value)
+        qtbot.keyClick(box, Qt.Key.Key_Return)
+        assert shiboken6.isValid(box)  # not deleted while it was still handling the Enter key
+        qtbot.wait(10)
+        assert document.node_pose(lane).scale[2] == float(value)

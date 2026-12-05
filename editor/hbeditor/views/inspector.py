@@ -29,6 +29,15 @@ class Inspector(QScrollArea):
         document.changed.connect(self.refresh)
         self.refresh()
 
+    def replace_panel(self, panel: QWidget) -> None:
+        """Swap in a new panel; the old one is deleted later, since an edit committed from one of its own
+        inputs (Enter in a number box) rebuilds the panel while that input is still handling the key."""
+        old = self.takeWidget()
+        self.setWidget(panel)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
+
     def refresh(self) -> None:
         selected = [record for record in self.document.stage.records if record.id in self.document.selection]
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
@@ -47,7 +56,7 @@ class Inspector(QScrollArea):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(12)
-        self.setWidget(panel)
+        self.replace_panel(panel)
         if not selected:
             layout.addWidget(QLabel("Select an item to inspect its properties."))
             layout.addStretch()
@@ -216,7 +225,7 @@ class Inspector(QScrollArea):
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(12)
-        self.setWidget(panel)
+        self.replace_panel(panel)
         title = QLabel(next(iter(nodes.values())).label if len(nodes) == 1 else f"{len(nodes)} nodes selected")
         title.setObjectName("propertyTitle")
         layout.addWidget(title)

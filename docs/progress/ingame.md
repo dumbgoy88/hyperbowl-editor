@@ -83,3 +83,12 @@ game loaded it without complaint, so packs may exceed their shipped size.
   stopped, and the roll ended **OUT OF TIME, 0 pins**. Cross-pack prefabs are solid.
 Restored with `restore_files`; every installed `.dat`/`.enc` is byte-identical to the disc (the disc's unused
 `level*.zip` files are never installed).
+
+## Test 10 (2026-12-04): PASS. Ball skins
+Through `NativeBackend.export` + `install_files` on Classic with a `BallSkin` (all six balls in `common.dat`).
+- The game loads the re-written `common.dat` (30,817,759 bytes; original 30,500,000) without complaint.
+- Attract mode and play both show the picture. A text picture reads upright and unmirrored, and with turn 35°
+  it sits right of the finger holes, as the editor's preview shows.
+- First run: the in-play ball (ball_c) was tinted purple by its material's emission colour; skins now zero the
+  emission, and the second run showed true white/blue.
+Restored with `restore_files`; every installed `.dat`/`.enc` is byte-identical to the disc.

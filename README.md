@@ -10,6 +10,11 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-04 23:09 EST** · **Ball skins and two-axis scaling.** **Edit → Ball Skin…** wraps any picture around the
+  player's ball: once or twice around, keeping its proportions, with a Turn slider and a preview of your aiming
+  view. Checked in the real game: the picture shows upright and in true colours on every lane. The Scale gizmo
+  has handles between each pair of axes to grow two at once, and **S** in the 3D view takes Shift+X/Y/Z for
+  "the other two". Fixed a crash when pressing Enter in a Properties number box.
 - **2026-12-04 22:44 EST** · **Blank maps, copy/paste, mouse scaling.** The editor now starts on a blank map
   (Classic's lane, gutters, pins and ball, no scenery); **File → New Blank Map** (Ctrl+N) makes another and
   **New Map from Lane…** (Ctrl+Shift+N) starts from a full lane. **Open** (Ctrl+O) also opens the game's lane files.

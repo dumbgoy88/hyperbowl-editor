@@ -78,9 +78,11 @@ def transformed_mesh(mesh: Mesh, linear) -> Mesh:
     """A copy of `mesh` with the 3x3 `linear` (rotation/scale) applied to its positions, face normals, planes
     and vertex normals. Materials and UVs are shared with the original; a mirroring matrix flips the loops.
 
-    Why: the ball's contact test uses each collision triangle's mesh-local face normal (the octree builder
-    copies it untransformed, exe 0x44A6F9; the leaf loop 0x4178FF feeds it to 0x4179C0), so a node rotated
-    by its matrix collides with the right triangles but the wrong normals. Baked geometry has none of that."""
+    Why: a ramp tilted by its node matrix let a fast ball sink into it in-game, the same ramp baked this way
+    collides (in-game test 14). The exact engine cause is open: the GEOMETRY/BBOX paths use the mesh-local
+    normal (exe 0x44A6F9), but the ball uses RADIUS, which reads the transformed one; and the loader turns
+    node matrices into quaternions, so node scale (non-uniform) can't survive anyway. See
+    docs/progress/collision-research.md, "Rotated nodes"."""
     linear = np.asarray(linear, np.float64)
     normal_matrix = np.linalg.inv(linear).T
     mirror = np.linalg.det(linear) < 0

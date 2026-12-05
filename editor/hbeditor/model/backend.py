@@ -152,7 +152,7 @@ def export_level(project: Project) -> dict[str, bytes]:
     remove_geometry(pack, project.removed_nodes)  # after edits: pivots come from the full geometry
     from .native_nodes import apply_solidity, bake_rotations
     apply_solidity(pack, project.solidity)
-    # The game collides against mesh-local normals: bake rotations of edited/added nodes into their meshes.
+    # Rotated ramps let the ball sink in unless baked (in-game test 14): bake edited/added nodes into their meshes.
     bake_rotations(pack, [path for _, _, path in added] + [edit.path for edit in project.node_edits])
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)

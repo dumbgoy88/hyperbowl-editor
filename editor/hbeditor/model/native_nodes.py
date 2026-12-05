@@ -428,8 +428,8 @@ def apply_solidity(pack, edits) -> None:
 def bake_rotations(pack, paths) -> int:
     """Export step: fold the rotation/scale of the subtrees at `paths` into private copies of their meshes so
     every node in them ends up with an identity world rotation (positions stay in the matrices). The world
-    geometry is unchanged. Needed because the game collides against mesh-local face normals: a ramp tilted by
-    its node matrix lets the ball sink into it (exe trace in docs/progress/collision-research.md).
+    geometry is unchanged. Needed because a ramp tilted by its node matrix lets a fast ball sink
+    into it, and baked it collides (in-game test 14; engine cause open, see collision-research.md).
 
     Subtrees holding animated nodes or lights are left alone (their matrices are driven or oriented).
     Returns the number of meshes rebuilt."""

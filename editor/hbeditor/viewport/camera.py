@@ -57,7 +57,7 @@ class Camera:
     def turn(self, dx: float, dy: float, fly: bool = False) -> None:
         eye = self.eye if fly else None
         self.yaw = (self.yaw - dx * .28) % 360
-        self.pitch = float(np.clip(self.pitch + (-dy if fly else dy) * .28, -89.9, 89.9))
+        self.pitch = float(np.clip(self.pitch + dy * .28, -89.9, 89.9))
         if eye is not None:
             self.target = eye - self.basis[2] * self.distance
 

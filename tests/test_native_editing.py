@@ -270,8 +270,8 @@ def test_primitives_add_resize_duplicate_delete_save_export(document, tmp_path):
 
     document.select({key})
     assert document.delete_nodes()
-    assert not any(v.label.startswith("ramp1") for v in document.node_items().values()), \
-        "deleting a primitive removes its copies too"
+    labels = [v.label for v in document.node_items().values() if v.label.startswith("ramp1")]
+    assert labels == ["ramp1_copy1"], "a duplicated shape is independent: deleting the original keeps it"
     document.undo.undo()
     assert sum(v.label.startswith("ramp1") for v in document.node_items().values()) == 2
 

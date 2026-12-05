@@ -20,12 +20,38 @@ PYTHONPATH=editor:tools .venv/bin/python -m hbeditor        # the editor
 Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game actually reads:
 `~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data/`. **Back it up before writing.**
 
+## Session 2026-12-04/05: editor features (newest first)
+Everything is committed on `main` and pushed; tests: 93 passed, 1 skipped
+(`HB_DATA=~/Games/Hyperbowl/disc/HyperSrc/Data PYTHONPATH=editor:tools QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q`).
+In-game results are logged as tests 10-13 in `docs/progress/ingame.md`.
+
+| Feature | Where | Notes |
+|---|---|---|
+| Texture picker | `views/texture_picker.py`, `model/texture_library.py` | Game textures from this lane, common.dat and every other lane, plus `~/Games/Hyperbowl/Textures` (created on first use; `install.sh` makes it) and folders added in the picker (QSettings `textures/folders`). This lane's material → used directly; anything else → PNG picture. Used by shapes and Ball Skin. |
+| Per-shape pictures | `NodePrimitive.picture/stretch`, `native_nodes.own_material` | A shape's picture goes into a private deep copy of its material named `<shape>_picture`; `stretch` = UVs once per face. Note: `animate_uvs` scrolls materials **by name**, so a picture copy of a scrolling texture (e.g. `a_water`) doesn't scroll; use the lane material itself. |
+| Shape textures tile | `hbtools/build.py` (`TILE = 2.0`) | UVs in world units; scaling a shape folds into its size (`Document.set_node_edits`); duplicates of shapes are independent `NodePrimitive`s (`Document.copy_entry`). By Codex + me. |
+| Ball start | `model/native_anims.py`, `backend.retarget_animations` | Each lane's fly-through GAF (`anim_load <lane>_start`) holds `real_ball` in every frame; export rewrites **held** tracks of moved nodes and eases the camera (frame 0 unchanged → last frame shifted). Verified in-game (tests 12-13). A raised start drops onto whatever is below (physics). |
+| Solid toggle | `native_nodes.apply_solidity/is_solid`, `Project.solidity` | Bit 0 of `Node.flags_after[1]` gates the collision octree; a cleared group prunes its subtree. Exe trace by Codex in `docs/progress/collision-research.md`; verified in-game (test 11). |
+| Ball skins | `model/ball_skin.py`, `views/ball_skin.py`, `Project.ball_skin` | Spherical UVs on the six player balls in common.dat (once/twice around, turn angle from the finger holes), emission zeroed. Exports common.dat (30,817,759 bytes; loads fine). Verified in-game (test 10). |
+| Empty points | `NativeMeshes.node_kind`, `GLViewport.visible_items` | Nodes with no geometry/stand-in (e.g. Classic's `reg-light`/`light-green`, leftovers: the lane's lights come from `RegAlley_Bowling.lgt`) are labelled `(empty)` and hidden unless selected or View → Show Empty Points. `real_ball` draws the player's ball (`PLAYER_BALL = "ball_c"`). |
+| Mouse scaling, copy/paste | `viewport/gizmo.py` (`UNIFORM`, `PLANES`), `GLViewport.start_modal_scale`, `Document.paste_nodes` | Multiplicative handles, centre square, plane handles, keyboard S (X/Y/Z, Shift+X/Y/Z), Ctrl+C/V at the mouse as one undo macro. |
+| Maps | `Workflow.new_blank` (`BLANK_KEEP`), `open_stage`, `open_project` (`lane_index`, `DAT_TO_SCRIPT`) | Starts on a blank Classic; Ctrl+N blank, Ctrl+Shift+N from lane, Ctrl+O projects or lane files. |
+| Crash fixes | `Inspector.replace_panel`, Codex sweep (outliner/prefabs deferred rebuilds) | Panels were deleted while their own widget handled a key/click. |
+| App menu | `~/.local/share/applications/hyperbowl{,-editor}.desktop` | Created by hand this session (install.sh does it on fresh installs). |
+
+Open items: ball spawn high up needs a platform; the in-game effect of scaling/moving empty points is untested;
+`level_materials` still ignores prefab materials for the old shared "Replace texture" section.
+
+Testing notes: check the game isn't running with `ps -eo comm | grep -E "^(gamescope|wine)"` (pgrep matches
+its own command line), and after a test restore only the backup that test created. Launch the editor in its
+own scope (`systemd-run --user --scope ... ./run-editor.sh`) so it outlives the agent session.
+
 ## Usability round (2026-12-04)
 See `docs/progress/editor-usability.md` for the editor changes and backstop status.
 
 Menu shortcuts: **New Blank Map** is Ctrl+N; **New Map from Lane…** is Ctrl+Shift+N; **Open** is Ctrl+O for projects or lane files. There is no **Open Game Stage** command.
 
-## Status (updated 2026-12-04)
+## Status (updated 2026-12-05)
 | Area | State | Doc |
 |---|---|---|
 | Prior-art search | Done: nothing exists; the format is IZware GameExchange 2 | `docs/prior-art.md` |
@@ -33,7 +59,7 @@ Menu shortcuts: **New Blank Map** is Ctrl+N; **New Map from Lane…** is Ctrl+Sh
 | Misc formats (.bwl/.rec/GX text/.fnt/.db) | **Done**: round-trip; `.zip/.db` unused by the game | `docs/format-misc.md` |
 | Geometry packs `levelN.dat` | **Done**: all 7 packs round-trip byte-identically, edit+reparse tested, glTF export validates (level1 = 181 nodes / 79 meshes / 16 textures) | `docs/format-dat.md`, `docs/progress/dat.md` |
 | Editor (PySide6) | Shell done (Codex). **Native level-geometry editing done**: each child of a loaded `levelN.dat` root is a transformable node (gizmo + inspector + undo), exported into `levelN.dat`, saved in `.hbproj` | `docs/progress/editor.md`, `editor/hbeditor/model/native_nodes.py` |
-| In-game verification | Tests 1-9 PASS (8 partial; 9 = cross-stage prefabs solid in-game): texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
+| In-game verification | Tests 1-13 (8 partial; 9 prefabs solid; 10 ball skin; 11 solid toggle; 12-13 ball start): texture, timer, node transforms (pins keep physics), the editor's export/install/restore path, and duplicated nodes (render + collide), and the trackball_force setting | `docs/progress/ingame.md` |
 
 ## Key facts
 - A stage = `Data/v5-<name>scene<N>.enc` (text XOR 0xFF) + `Data/levelN.dat` (+ `common.dat`).

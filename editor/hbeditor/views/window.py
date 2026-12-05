@@ -189,6 +189,11 @@ class MainWindow(QMainWindow):
         backs.setToolTip("The game hides the back of every polygon; show them anyway (e.g. to find flipped faces)")
         view.addAction(backs)
         self.back_faces = backs
+        markers = self.action("Show Empty Points", self.toggle_markers)
+        markers.setCheckable(True)
+        markers.setToolTip("Show the orange markers of empty points and lights (invisible in the game)")
+        view.addAction(markers)
+        self.markers = markers
         view.addSeparator()
         for dock in self.findChildren(QDockWidget):
             view.addAction(dock.toggleViewAction())
@@ -358,6 +363,10 @@ class MainWindow(QMainWindow):
                 self.document.set_ball_skin(skin)
                 self.note("Ball skin set. It's written to common.dat when you Install." if skin
                           else "Ball skin removed.")
+
+    def toggle_markers(self) -> None:
+        self.viewport.gl.show_markers = self.markers.isChecked()
+        self.viewport.gl.update()
 
     def scale_with_mouse(self) -> None:
         gl = self.viewport.gl

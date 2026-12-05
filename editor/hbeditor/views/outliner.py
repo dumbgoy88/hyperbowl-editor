@@ -133,8 +133,9 @@ class Outliner(QWidget):
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
                         if kind:
                             item.setForeground(0, QColor("#d29922"))
-                            item.setToolTip(0, f"{node.label}: a {kind}, invisible in the game (the orange marker "
-                                               "is only shown in the editor). Use Add or Prefabs to build things.")
+                            item.setToolTip(0, f"{node.label}: {'a light' if kind == 'light' else 'an empty point'}, "
+                                               "invisible in the game. Its orange marker shows in the 3D view only "
+                                               "when selected or with View > Show Empty Points.")
                         if node.path in removed:
                             font = item.font(0)
                             font.setStrikeOut(True)

@@ -236,7 +236,8 @@ class Inspector(QScrollArea):
         layout.addWidget(note)
         kinds = {self.document.node_kind(key) for key in nodes} - {""}
         if kinds:
-            what = "a light" if kinds == {"light"} else "a marker" if len(nodes) == 1 else "lights or markers"
+            what = ("a light" if kinds == {"light"} else "an empty point" if len(nodes) == 1
+                    else "lights or empty points")
             warning = QLabel(f"{'This is' if len(nodes) == 1 else 'The selection includes'} {what}: it has no "
                              "shape in the game. The orange cube is only an editor marker, so scaling it shows "
                              "nothing in-game. To build something, use Add (Box, Plane, Ramp, Cylinder) or a "

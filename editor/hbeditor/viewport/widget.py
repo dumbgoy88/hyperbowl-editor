@@ -111,9 +111,15 @@ class GLViewport(QOpenGLWidget):
         self.update()
 
     def visible_items(self) -> tuple[Instance, ...]:
+        items = self.items
+        if not getattr(self, "show_markers", False):
+            # Empty points/lights have nothing to see in the game; hidden so they can't be grabbed by accident
+            # (View > Show Empty Points). A selected one (e.g. from the Outliner) stays visible.
+            kind = self.document.node_kind
+            items = tuple(i for i in items if i.id in self.document.selection or not kind(i.id))
         if not self.hidden_ids:
-            return self.items
-        return tuple(item for item in self.items if item.id not in self.hidden_ids)
+            return items
+        return tuple(item for item in items if item.id not in self.hidden_ids)
 
     def hide_selected(self) -> None:
         self.hidden_ids.update(item.id for item in self.items if item.id in self.document.selection)

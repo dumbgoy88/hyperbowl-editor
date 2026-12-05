@@ -145,7 +145,7 @@ def test_lights_are_flagged_and_the_ball_start_shows_a_ball(document):
     from hbeditor.model.native_mesh import MARKER
     items = {v.label: k for k, v in document.node_items().items()}
     light = items["light-green"]
-    assert document.node_kind(light) == "light"
+    assert document.node_kind(light) == "empty"  # a leftover point; the lane's lights are in the .lgt
     document.set_node_edits({document.node_items()[light].path: document.node_pose(light).__class__(
         document.node_items()[light].path, (0., 4., -12.), (0., 0., 0.), (8., 50., 16.))}, "Scale")
     shown = next(i for i in document.instances() if i.id == light)

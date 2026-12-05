@@ -147,14 +147,16 @@ class NativeMeshes:
         return meshes or (MARKER,)
 
     def node_kind(self, key: str) -> str:
-        """'light' or 'marker' for nodes with nothing to see in the game (drawn as a small orange cube), else ''."""
+        """'light' (a real light node) or 'empty' for nodes with nothing to see in the game (drawn as a small orange
+        cube), else ''."""
         meshes = self.meshes(key)
         if len(meshes) != 1 or meshes[0] is not MARKER:
             return ""
         node = self._nodes[key][1]
-        # Real light nodes, or empty points the stage script hangs its lights on by name (e.g. reg-light).
-        lights = [n for n in node.walk() if n.light_fields is not None or n.tag & 16 or "light" in n.name.casefold()]
-        return "light" if lights else "marker"
+        # Only real light nodes count as lights. Classic's "reg-light"/"light-green" are empty points left from
+        # the modelling file: the lane's lights come from RegAlley_Bowling.lgt (load_light/keep_light), not them.
+        lights = [n for n in node.walk() if n.light_fields is not None or n.tag & 16]
+        return "light" if lights else "empty"
 
     def common_script(self) -> str:
         if self.directory is None:

@@ -246,9 +246,10 @@ class Inspector(QScrollArea):
             warning.setStyleSheet("color: #f5cd88")
             layout.addWidget(warning)
         if any(item.label.casefold() == "real_ball" for item in nodes.values()):
-            ball = QLabel("Ball start: where the ball starts every frame. Moving it also moves the end of the "
-                          "lane's opening fly-through, so the camera finishes right behind the ball (checked "
-                          "in-game).")
+            ball = QLabel("Ball start: where the ball starts each frame. Moving it also moves the end of the "
+                          "lane's opening fly-through, so the camera finishes right behind the ball. The ball is a "
+                          "physics object: from a raised start it drops onto whatever is below, so put a platform "
+                          "(Add > Box) under it to start higher up (checked in-game).")
             ball.setWordWrap(True)
             ball.setStyleSheet("color: #8b949e")
             layout.addWidget(ball)

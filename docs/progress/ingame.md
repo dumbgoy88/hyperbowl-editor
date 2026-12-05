@@ -115,3 +115,9 @@ the new start (frame 0 unchanged, last frame shifted by the full move).
   start. Second run with the camera eased: the fly-through ends right behind the moved ball, the roll works, and
   the second ball starts at the moved point too.
 Restored every install; all installed .dat/.enc/.gaf files are byte-identical to the disc.
+
+## Test 13 (2026-12-05): ball start raised 3 units
+Same pipeline as test 12, `real_ball` moved up 3 units. Rapid captures: the fly-through camera now finishes higher
+(the eased camera), the ball appears at the raised start for under a second, then gravity drops it onto the lane,
+and play continues normally. The ball is a physics object; a raised start needs something under it to stay up.
+Restored only this test's backup; installed files byte-identical to the disc.

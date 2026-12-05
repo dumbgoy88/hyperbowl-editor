@@ -147,11 +147,13 @@ def export_level(project: Project) -> dict[str, bytes]:
     from .native_nodes import apply_copies, remove_geometry
     sources = native_scene.PackSources(project.data_dir, pack.common)
     sources.packs[scene] = pack  # same-stage prefabs share this stream's resources
-    apply_copies(pack, project.node_copies, applicable_roots(project.stage), sources)
+    added = apply_copies(pack, project.node_copies, applicable_roots(project.stage), sources)
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
     remove_geometry(pack, project.removed_nodes)  # after edits: pivots come from the full geometry
-    from .native_nodes import apply_solidity
+    from .native_nodes import apply_solidity, bake_rotations
     apply_solidity(pack, project.solidity)
+    # The game collides against mesh-local normals: bake rotations of edited/added nodes into their meshes.
+    bake_rotations(pack, [path for _, _, path in added] + [edit.path for edit in project.node_edits])
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)
     files = {level.name: pack.to_bytes()}

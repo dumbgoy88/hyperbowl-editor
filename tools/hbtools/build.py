@@ -74,6 +74,39 @@ def build_mesh(name: str, positions, faces, *, corner_uvs=None, corner_normals=N
     return mesh
 
 
+def transformed_mesh(mesh: Mesh, linear) -> Mesh:
+    """A copy of `mesh` with the 3x3 `linear` (rotation/scale) applied to its positions, face normals, planes
+    and vertex normals. Materials and UVs are shared with the original; a mirroring matrix flips the loops.
+
+    Why: the ball's contact test uses each collision triangle's mesh-local face normal (the octree builder
+    copies it untransformed, exe 0x44A6F9; the leaf loop 0x4178FF feeds it to 0x4179C0), so a node rotated
+    by its matrix collides with the right triangles but the wrong normals. Baked geometry has none of that."""
+    linear = np.asarray(linear, np.float64)
+    normal_matrix = np.linalg.inv(linear).T
+    mirror = np.linalg.det(linear) < 0
+    positions = (np.asarray(mesh.positions, np.float64) @ linear.T).astype("<f4")
+    polygons = []
+    for polygon in mesh.polygons:
+        normal = normal_matrix @ np.asarray(polygon.normal, np.float64)
+        length = np.linalg.norm(normal)
+        normal = normal / length if length > 1e-12 else normal
+        corners = polygon.corners[::-1].copy() if mirror else polygon.corners.copy()
+        plane = float(np.dot(normal, positions[corners["position"][0]])) if len(corners) else polygon.plane
+        polygons.append(Polygon(normal.astype("<f4"), polygon.flags, plane, polygon.legacy_pointer, corners,
+                                polygon.material))
+    normals = mesh.quantized_normals
+    if mesh.normal_count:
+        values = mesh.normals.astype(np.float64) @ normal_matrix.T
+        lengths = np.linalg.norm(values, axis=1, keepdims=True)
+        values = np.where(lengths > 1e-12, values / np.maximum(lengths, 1e-12), values)
+        normals = Blob.from_quantized(values)
+    twin = Mesh(mesh.stored_ref_count, mesh.name, positions, mesh.uv_count, mesh.normal_count,
+                mesh.quantized_uvs, normals, polygons, np.zeros((2, 3), "<f4"), 0.0)
+    twin.recompute_bounds()
+    twin.bounds = twin.bounds.astype("<f4")
+    return twin
+
+
 def object_node(template: Node, name: str, mesh: Mesh, matrix=None) -> Node:
     """A new mesh node cloned from a retail mesh node (keeps its known-good flags/playback fields)."""
     if not template.tag & NodeType.OBJECT or template.mesh is None:

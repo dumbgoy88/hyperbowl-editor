@@ -425,6 +425,55 @@ def apply_solidity(pack, edits) -> None:
                 set_own_solid(parent, True)
 
 
+def bake_rotations(pack, paths) -> int:
+    """Export step: fold the rotation/scale of the subtrees at `paths` into private copies of their meshes so
+    every node in them ends up with an identity world rotation (positions stay in the matrices). The world
+    geometry is unchanged. Needed because the game collides against mesh-local face normals: a ramp tilted by
+    its node matrix lets the ball sink into it (exe trace in docs/progress/collision-research.md).
+
+    Subtrees holding animated nodes or lights are left alone (their matrices are driven or oriented).
+    Returns the number of meshes rebuilt."""
+    from hbtools.build import transformed_mesh
+
+    identity = np.identity(3)
+    memo: dict[tuple, object] = {}
+    baked = 0
+
+    def unsafe(node) -> bool:
+        return any(n.animation is not None or n.light_fields is not None for n in node.walk())
+
+    def visit(node, old_parent, new_parent):
+        nonlocal baked
+        local = np.asarray(node.matrix, np.float64)
+        world = old_parent @ local[:3, :3]
+        inverse_new = np.linalg.inv(new_parent)
+        matrix = np.identity(4)
+        matrix[:3, :3] = inverse_new
+        matrix[:3, 3] = inverse_new @ old_parent @ local[:3, 3]
+        if node.mesh is not None and not np.allclose(world, identity, atol=1e-7):
+            key = (id(node.mesh), np.round(world, 9).tobytes())
+            if key not in memo:
+                memo[key] = transformed_mesh(node.mesh, world)
+                baked += 1
+            node.mesh = memo[key]
+        if not np.allclose(matrix, local, atol=1e-7):
+            node.matrices[0] = matrix.astype(node.matrices.dtype)
+        for child in node.children:
+            if child is not None:
+                visit(child, world, identity)
+
+    seen = set()
+    for path in paths:
+        node = find(pack, path)
+        if node is None or id(node) in seen or unsafe(node):
+            continue
+        seen.add(id(node))
+        parent = np.asarray(world_matrix(pack, path), np.float64)[:3, :3] @ np.linalg.inv(
+            np.asarray(node.matrix, np.float64)[:3, :3])
+        visit(node, parent, parent)
+    return baked
+
+
 def restore_geometry(stripped) -> None:
     for node, mesh in reversed(stripped):
         node.mesh = mesh

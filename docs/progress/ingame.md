@@ -131,3 +131,13 @@ off the top. Export now bakes edited/added nodes automatically. Why baking helps
 RADIUS contact path, which reads the transformed normal (+0x38), so the mesh-local +0x28 normal first suspected
 is not it (collision-research.md, "Rotated nodes"). One fast roll each way; repeat before relying on the cause. Restored only this test's backup; the user's
 installed level1.dat is byte-identical to before.
+
+## Test 15 (2026-12-05): PASS. Imported models render textured and collide; self-lighting needed
+Pristine Classic plus two `NodeImport`s: a 3x1x0.6 OBJ wall (MTL + checker PNG) across the lane at z=20, and
+Tokyo's `tokyo_tower` exported to GLB and imported in inches beside the lane. Both render with their pictures; a
+straight roll stops against the wall (twice: as written and with **Flip faces**). Faces turned towards the player
+rendered pitch black either way: Classic's lights are at the pin end and the template material had no emission, so
+winding was not the cause. Three walls side by side with emission 0 / 0.4 / 1.0: 0 is black, 0.4 and 1.0 show the
+checker. Imports now default to `NodeImport.glow = 0.4` (Classic's trees use 0.4), adjustable in the dialog and
+Properties. Restored only this test's backups; the user's installed level1.dat / v5-regalleyscene1.enc checksums
+match before.

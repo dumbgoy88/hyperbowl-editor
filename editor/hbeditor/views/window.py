@@ -133,6 +133,9 @@ class MainWindow(QMainWindow):
         file.addAction(self.action("Save Project As…", lambda: workflow.save(True), "Ctrl+Shift+S"))
         file.addAction(self.action("Export Stage Files…", workflow.export))
         file.addSeparator()
+        file.addAction(self.action("Import Model…", self.import_model, "Ctrl+I"))
+        file.addAction(self.action("Export Scale Reference (Ball and Pins)…", self.export_scale_reference))
+        file.addSeparator()
         file.addAction(self.action("Preferences…", workflow.preferences))
 
         edit = self.menuBar().addMenu("&Edit")
@@ -363,6 +366,48 @@ class MainWindow(QMainWindow):
                 self.document.set_ball_skin(skin)
                 self.note("Ball skin set. It's written to common.dat when you Install." if skin
                           else "Ball skin removed.")
+
+    def common_pack(self):
+        """The game's common.dat (ball and pins) when a stage with game files is open, else None."""
+        sources = getattr(self.document.provider, "sources", None)
+        try:
+            return sources.common if sources is not None else None
+        except (OSError, ValueError):
+            return None
+
+    def import_model(self) -> None:
+        """File > Import Model…: an OBJ/glTF/FBX/COLLADA/STL/PLY model, placed where the camera looks."""
+        if not self.ensure_stage("Imported models"):
+            return
+        from .model_import import ImportDialog, choose_and_load
+        loaded = choose_and_load(self)
+        if loaded is None:
+            return
+        model, path = loaded
+        dialog = ImportDialog(model, path.name, self.common_pack(), self)
+        if not dialog.exec() or dialog.prepared is None:
+            return
+        from hbtools.importers import pack_model
+        try:
+            key = self.document.add_import(pack_model(dialog.prepared), path.name, self.view_point(),
+                                           dialog.name.text().strip(), dialog.glow.value())
+        except (KeyError, ValueError, OSError) as error:
+            self.note(f"Couldn't import {path.name}: {error}")
+            return
+        if key:
+            self.viewport.gl.setFocus()
+            self.note(f"Imported {path.name}. Move it with the gizmo, End drops it onto the floor.")
+        else:
+            self.note("This stage has no editable level root.")
+
+    def export_scale_reference(self) -> None:
+        """File > Export Scale Reference…: the game's ball and pins as glTF/OBJ, to model against elsewhere."""
+        from .model_import import export_reference
+        common = self.common_pack()
+        path = export_reference(self, common)
+        if path is not None:
+            kind = "the game's own ball and pins" if common is not None else "look-alike ball and pins (no game files open)"
+            self.note(f"Wrote {path.name}: {kind}, 1 unit = 1 game unit (≈ 10 in). Pins stand on 0, bowling towards -Z.")
 
     def toggle_markers(self) -> None:
         self.viewport.gl.show_markers = self.markers.isChecked()

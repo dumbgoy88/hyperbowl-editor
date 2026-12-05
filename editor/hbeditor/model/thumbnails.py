@@ -92,7 +92,11 @@ def _affine(texels: np.ndarray, screen: np.ndarray) -> QTransform | None:
 
 def render(node, world: np.ndarray, size: int = 128, background=(0, 0, 0, 0)) -> QImage:
     """A size x size preview of `node` (world = its world matrix)."""
-    polys = list(faces(node, world))
+    return render_faces(list(faces(node, world)), size, background)
+
+
+def render_faces(polys: list, size: int = 128, background=(0, 0, 0, 0), cull_back: bool = True) -> QImage:
+    """A size x size preview of faces as yielded by `faces` (points, normal, rgb, texture, texels)."""
     scale = 2  # draw at 2x, then downsample: cheap anti-aliasing without polygon seams
     image = QImage(size * scale, size * scale, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(QColor(*background))
@@ -111,7 +115,7 @@ def render(node, world: np.ndarray, size: int = 128, background=(0, 0, 0, 0)) ->
     textured = len(polys) <= 1500  # brush-mapped textures; very dense models use one sample per face
     drawn = []
     front = [(view @ normal)[2] >= 0 for _, normal, *_ in polys]
-    cull = any(front)  # a card seen only from behind is drawn two-sided rather than blank
+    cull = cull_back and any(front)  # a card seen only from behind is drawn two-sided rather than blank
     for (points, normal, rgb, texture, texels), facing in zip(polys, front):
         view_points = (points - centre) @ view.T
         if cull and not facing:

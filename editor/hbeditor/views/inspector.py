@@ -348,6 +348,22 @@ class Inspector(QScrollArea):
         """Shape, size (world units) and material of an editor-made primitive."""
         entry = self.document.primitive_for(key)
         if entry is None:
+            imported = self.document.import_for(key)
+            if imported is not None:
+                note = QLabel(f"Imported from {imported.source or 'a model file'}. Its materials are copies of "
+                              "this lane's, showing the model's pictures and colours.")
+                note.setWordWrap(True)
+                note.setStyleSheet("color: #8b949e")
+                layout.addWidget(note)
+                form = QFormLayout()
+                glow = self.decimal(imported.glow)
+                glow.setRange(0., 1.)
+                glow.setSingleStep(.1)
+                glow.setToolTip("Self-lighting: without it, faces turned away from the lane's lights are black.")
+                glow.editingFinished.connect(
+                    lambda spin=glow, k=key: self.document.set_import(k, glow=round(spin.value(), 3)))
+                form.addRow("Self-lighting", glow)
+                layout.addLayout(form)
             return
         from hbtools.build import PRIMITIVES
         heading = QLabel("Shape")

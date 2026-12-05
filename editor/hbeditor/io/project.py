@@ -8,7 +8,7 @@ from typing import Any
 
 from ..model.backend import BACKENDS, Project
 from ..model.ball_skin import BallSkin
-from ..model.native_nodes import NodeCopy, NodeEdit, NodePrefab, NodePrimitive
+from ..model.native_nodes import GLOW, NodeCopy, NodeEdit, NodeImport, NodePrefab, NodePrimitive
 from ..model.native_textures import TextureEdit
 from ..model.stage import Stage
 
@@ -54,6 +54,9 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
 def copy_payload(c) -> dict:
     if isinstance(c, NodeCopy):
         return {"source": c.source, "name": c.name}
+    if isinstance(c, NodeImport):
+        return {"import": c.source, "name": c.name, "position": c.position, "root": c.root, "glow": c.glow,
+                "model": base64.b64encode(c.model).decode("ascii")}
     if isinstance(c, NodePrefab):
         return {"prefab": c.source, "scene": c.scene, "name": c.name, "position": c.position, "root": c.root}
     entry = {"primitive": c.kind, "name": c.name, "size": c.size, "position": c.position,
@@ -64,6 +67,10 @@ def copy_payload(c) -> dict:
 
 
 def copy_entry(c: dict):
+    if "import" in c:
+        return NodeImport(str(c["name"]), base64.b64decode(c["model"], validate=True), str(c["import"]),
+                          tuple(float(v) for v in c["position"])[:3], str(c.get("root", "")),
+                          float(c.get("glow", GLOW)))
     if "primitive" in c:
         return NodePrimitive(str(c["name"]), str(c["primitive"]), tuple(float(v) for v in c["size"])[:3],
                              tuple(float(v) for v in c["position"])[:3], str(c.get("material", "")),
@@ -110,7 +117,7 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
         raise ValueError(f"Invalid texture edits in project: {error}") from error
     try:
         copies = tuple(copy_entry(c) for c in payload.get("node_copies", []))
-    except (KeyError, TypeError) as error:
+    except (KeyError, TypeError, ValueError) as error:
         raise ValueError(f"Invalid node copies in project: {error}") from error
     removed = payload.get("removed_nodes", [])
     if not isinstance(removed, list) or not all(isinstance(p, str) for p in removed):

@@ -9,7 +9,7 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from ..model.backend import BACKENDS, Project
 from ..model.demo import entity_line
 from ..model.meshes import Instance, Vec3, instances
-from ..model.native_nodes import NodeCopy, NodeEdit, NodePrefab, NodePrimitive
+from ..model.native_nodes import NodeCopy, NodeEdit, NodeImport, NodePrefab, NodePrimitive
 from ..model.schema import Field, Value
 from ..model.stage import Record, Stage
 
@@ -218,6 +218,31 @@ class Document(QObject):
         name = self.unique_name(stem)
         entry = NodePrefab(name, int(scene), source, tuple(map(float, position)))
         return next(iter(self.add_entries([entry], f"Place {stem}")), None)
+
+    def add_import(self, model: bytes, source: str, position, stem: str = "", glow: float | None = None) -> str | None:
+        """Place an imported model (`importers.pack_model` bytes, game units, base at its origin) with its base at
+        `position`. Returns its node key."""
+        stem = stem or source.rsplit(".", 1)[0] or "model"
+        entry = NodeImport(self.unique_name(stem), model, source, tuple(map(float, position)))
+        if glow is not None:
+            entry = replace(entry, glow=float(glow))
+        return next(iter(self.add_entries([entry], f"Import {source or stem}")), None)
+
+    def import_for(self, key: str) -> NodeImport | None:
+        item = self.node_items().get(key)
+        if item is None:
+            return None
+        return next((c for c in self.project.node_copies if isinstance(c, NodeImport) and c.name == item.label), None)
+
+    def set_import(self, key: str, **changes) -> None:
+        """Change an imported model's settings (e.g. glow); its node keeps its path and any edit."""
+        entry = self.import_for(key)
+        if entry is None:
+            return
+        updated = replace(entry, **changes)
+        if updated != entry:
+            copies = tuple(updated if c is entry else c for c in self.project.node_copies)
+            self.change(replace(self.project, node_copies=copies), f"Edit {entry.name}")
 
     # Removing original geometry -------------------------------------------------------------
     def removable(self, key: str) -> bool:

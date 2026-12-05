@@ -10,6 +10,11 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-05 14:42 EST** · **Import 3D models.** **File → Import Model…** (Ctrl+I) brings in models from Blender,
+  SketchUp, Maya and others: OBJ (+MTL), glTF/GLB, FBX (binary), COLLADA (.dae), STL and PLY, with their textures and
+  colours. Pick the file's units and up axis while a preview shows it next to a real pin and ball. **File → Export
+  Scale Reference** saves the game's own ball and a rack of pins (GLB or OBJ) to model against: 1 game unit is about
+  10 inches. Verified in-game: imported models are textured and the ball collides with them.
 - **2026-12-05 01:19 EST** · **Texture picker.** **Choose Texture…** on a shape (and **Ball Skin → Choose Picture…**)
   opens a thumbnail browser of every game texture, from this lane, the shared bowling set and all other lanes, plus
   your own pictures: a **Textures** folder in the game install (`~/Games/Hyperbowl/Textures`) and any folders you

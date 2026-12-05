@@ -311,8 +311,152 @@ def prefab_node(pack, entry: NodePrefab, roots, source, memo: dict):
     return root, twin
 
 
+GLOW = .4
+
+
+@dataclass(frozen=True)
+class NodeImport:
+    """A model made in another editor (OBJ, glTF, FBX, ...; `hbtools.importers`), placed in this stage.
+
+    `model` holds `importers.pack_model` bytes of the model already in game units, Y up, with the bottom
+    centre of its bounds at its origin; `position` is where that point lands (world space). Each of its
+    materials becomes a copy of a level material showing the model's picture or colour (`imported_materials`).
+    Models over the engine's u16 index limit become several mesh nodes: the first, with the others as children.
+    """
+    name: str
+    model: bytes
+    source: str = ""               # original file name, for Properties
+    position: Vec3 = (0., 0., 0.)
+    root: str = ""                 # level root to attach to ("" = first loaded root)
+    # Self-lighting (material emission, 0-1). Lanes are lit from a few directions only, and a face turned away
+    # from them renders black in-game (test 15); retail props carry emission for the same reason.
+    glow: float = GLOW
+
+
+def picture_png(material) -> bytes:
+    """PNG of an imported material: its picture times its colour, or a flat swatch of the colour."""
+    from io import BytesIO
+
+    from PIL import Image
+    color = np.clip(np.asarray(material.color, np.float64), 0, 1)
+    if material.image is not None:
+        try:
+            image = Image.open(BytesIO(material.image)).convert("RGBA")
+        except Exception:  # noqa: BLE001 - an unreadable picture keeps the colour
+            image = None
+        if image is not None:
+            if np.any(color < 1):
+                pixels = np.asarray(image, np.float64) * color
+                image = Image.fromarray(np.clip(pixels + .5, 0, 255).astype(np.uint8), "RGBA")
+            out = BytesIO()
+            image.save(out, "PNG")
+            return out.getvalue()
+    out = BytesIO()
+    Image.new("RGBA", (8, 8), tuple(int(round(c * 255)) for c in color)).save(out, "PNG")
+    return out.getvalue()
+
+
+def material_templates(pack) -> list:
+    """Level-owned materials usable as templates, best first for a picture (square, large, typical lighting)."""
+    from .native_textures import image_texture, level_materials
+    candidates = []
+    for material in level_materials(pack).values():
+        texture = image_texture(material)
+        count = texture.image.mip_count
+        full = count in (0xFFFFFFFF, min(texture.width, texture.height).bit_length())
+        candidates.append((material, texture, full))
+    if not candidates:
+        return []
+    emissions = [round(float(np.mean(m.colors[1][:3])), 2) for m, t, _ in candidates if not t.flags[0]]
+    typical = max(set(emissions), key=emissions.count) if emissions else 0.
+    return sorted(candidates, key=lambda c: (abs(float(np.mean(c[0].colors[1][:3])) - typical),
+                                             c[1].width != c[1].height, not c[2], -c[1].width * c[1].height))
+
+
+def imported_materials(pack, stem: str, model, glow: float = 0.) -> list:
+    """One game material per model material (copies of level templates; see `material_templates`)."""
+    import copy
+    from io import BytesIO
+
+    from PIL import Image
+
+    from .native_textures import image_texture, mip_chain
+    templates = material_templates(pack)
+    if not templates:
+        raise KeyError("This level has no textured material to base imported materials on")
+    taken = {r.name.casefold() for r in pack.resources.values() if hasattr(r, "name") and isinstance(r.name, str)}
+    result = []
+    for index, material in enumerate(model.materials):
+        png = picture_png(material)
+        alpha = Image.open(BytesIO(png)).getextrema()[3][0] < 250
+        solid = material.image is None
+        pool = [t for t in templates if bool(t[1].flags[0]) == alpha] or templates
+        # pictures get the best (largest) texture; flat colours the smallest, they need no detail
+        template = (min(pool, key=lambda t: t[1].width * t[1].height) if solid else pool[0])[0]
+        twin = copy.deepcopy(template)
+        safe = "".join(ch if ch.isascii() and (ch.isalnum() or ch in "_-") else "_" for ch in material.name)
+        name = f"{stem}_{safe}"[:48] or f"{stem}_{index}"
+        n = 1
+        while name.casefold() in taken:
+            n += 1
+            name = f"{stem}_{safe}"[:44] + f"_{n}"
+        taken.add(name.casefold())
+        twin.name = name
+        twin.colors = np.array(twin.colors)
+        twin.colors[0, :3] = 1.  # the picture carries the colour
+        twin.colors[1, :3] = np.maximum(twin.colors[1, :3], float(np.clip(glow, 0, 1)))
+        texture = image_texture(twin)
+        texture.replace_mipmaps(mip_chain(png, texture.width, texture.height, len(texture.mipmaps())))
+        result.append(twin)
+    return result
+
+
+def import_node(pack, entry: NodeImport, roots):
+    """(target root, new node) for an imported model."""
+    from hbtools.build import build_mesh, find_template, object_node
+    from hbtools.importers import split, unpack_model
+
+    root = target_root(pack, entry, list(roots))
+    model = unpack_model(entry.model)
+    materials = imported_materials(pack, entry.name, model, entry.glow)
+    fallback = materials[0] if materials else None
+    template = find_template(pack)
+    nodes = []
+    pieces = split(model)
+    for i, piece in enumerate(pieces):
+        name = entry.name if len(pieces) == 1 else f"{entry.name}_part{i + 1}"
+        mesh = build_mesh(name, piece.positions, piece.faces, corner_uvs=piece.uvs,
+                          materials=[materials[m] if m >= 0 else fallback for m in piece.face_materials])
+        nodes.append(object_node(template, name, mesh))
+    if not nodes:
+        raise KeyError(f"{entry.name} has no polygons")
+    if len(nodes) == 1:
+        top = nodes[0]
+    else:  # only groups may have children: the parts go under a copy of a retail group node
+        import copy
+        top = copy.copy(group_template(pack))
+        top.name = entry.name
+        top.children = nodes
+        top.animation = None
+    shift = np.identity(4)
+    shift[:3, 3] = entry.position
+    top.matrices = np.array(top.matrices)
+    top.matrices[0] = (np.linalg.inv(np.asarray(root.matrix, np.float64)) @ shift).astype(top.matrices.dtype)
+    return root, top
+
+
+def group_template(pack):
+    """A static, solid retail group node (no mesh, no animation) to hold several imported parts."""
+    from hbtools.dat import NodeType
+    for node in pack.walk():
+        if (node.tag & NodeType.GROUP and not node.tag & (NodeType.OBJECT | NodeType.LIGHT)
+                and node.animation is None and own_solid(node)):
+            return node
+    raise KeyError("This level has no group node to hold a large model's parts")
+
+
 def apply_copies(pack, copies, roots=(), sources=None) -> list[tuple[object, object, str]]:
-    """Append added nodes (copies, primitives, prefabs) in order. Returns (parent, node, new path) for undo.
+    """Append added nodes (copies, primitives, prefabs, imported models) in order. Returns (parent, node, new path) for undo.
 
     `sources(scene)` returns the pack for a prefab's source scene (parsed with this pack's common).
     """
@@ -330,8 +474,9 @@ def apply_copies(pack, copies, roots=(), sources=None) -> list[tuple[object, obj
             root.children.append(node)
             added.append((root, node, f"{root.name}/{len(root.children) - 1}"))
             continue
-        if isinstance(entry, NodePrimitive):
-            root, node = primitive_node(pack, entry, list(roots))
+        if isinstance(entry, (NodePrimitive, NodeImport)):
+            make = primitive_node if isinstance(entry, NodePrimitive) else import_node
+            root, node = make(pack, entry, list(roots))
             root.children.append(node)
             added.append((root, node, f"{root.name}/{len(root.children) - 1}"))
             continue

@@ -20,7 +20,12 @@ PYTHONPATH=editor:tools .venv/bin/python -m hbeditor        # the editor
 Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game actually reads:
 `~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data/`. **Back it up before writing.**
 
-## Status (updated 2026-12-03)
+## Usability round (2026-12-04)
+See `docs/progress/editor-usability.md` for the editor changes and backstop status.
+
+Menu shortcuts: **New Blank Map** is Ctrl+N; **New Map from Lane…** is Ctrl+Shift+N; **Open** is Ctrl+O for projects or lane files. There is no **Open Game Stage** command.
+
+## Status (updated 2026-12-04)
 | Area | State | Doc |
 |---|---|---|
 | Prior-art search | Done: nothing exists; the format is IZware GameExchange 2 | `docs/prior-art.md` |

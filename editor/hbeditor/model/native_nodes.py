@@ -193,6 +193,22 @@ class NodePrimitive:
     position: Vec3 = (0., 1., 0.)  # node origin = shape centre
     material: str = ""             # level-owned material name ("" = first available)
     root: str = ""                 # level root to attach to ("" = first loaded root)
+    # This shape's own picture (PNG bytes): put in a private copy of the material, so other shapes and the
+    # lane keep theirs. None = the material's own texture.
+    picture: bytes | None = None
+    stretch: bool = False          # picture once per face (a poster) instead of repeating every TILE units
+
+
+def own_material(material, name: str, png: bytes):
+    """A private copy of `material` (and its texture) showing `png`, named after the shape it belongs to."""
+    import copy
+
+    from .native_textures import image_texture, mip_chain
+    twin = copy.deepcopy(material)
+    twin.name = f"{name}_picture"
+    texture = image_texture(twin)
+    texture.replace_mipmaps(mip_chain(png, texture.width, texture.height, len(texture.mipmaps())))
+    return twin
 
 
 def primitive_node(pack, entry: NodePrimitive, roots):
@@ -208,6 +224,10 @@ def primitive_node(pack, entry: NodePrimitive, roots):
     materials = level_materials(pack)
     material = materials.get(entry.material) or next(iter(materials.values()), None)
     positions, faces, uvs = PRIMITIVES[entry.kind](entry.size, (0., 0., 0.))
+    if entry.stretch:  # each face spans the texture once
+        uvs = [np.asarray(uv, float) / np.where(np.abs(uv).max(0) > 0, np.abs(uv).max(0), 1) for uv in uvs]
+    if entry.picture is not None and material is not None:
+        material = own_material(material, entry.name, entry.picture)
     mesh = build_mesh(entry.name, positions, faces, corner_uvs=uvs, materials=[material] * len(faces))
     matrix = np.identity(4, dtype="<f4")
     matrix[:3, 3] = entry.position

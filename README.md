@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-05 01:02 EST** · **Each shape its own picture.** Select a box, plane, ramp or cylinder and press **Choose
+  Picture…** in Properties: only that shape changes (it gets a private copy of its material), with an option to
+  stretch the picture over each face like a poster instead of repeating it.
 - **2026-12-05 00:05 EST** · **Move where the ball starts.** Select `real_ball` and move it: the ball now starts there in
   the game, for every ball. The lane's opening fly-through had been pinning the start in place; the editor now
   rewrites it on Install and eases the camera so the fly-through ends right behind the ball (checked in-game).

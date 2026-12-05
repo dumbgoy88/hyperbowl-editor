@@ -80,3 +80,32 @@ def test_duplicated_shapes_are_shapes_and_scaling_them_changes_size(document):
     document.set_node_edits({pose.path: pose.__class__(pose.path, pose.position, pose.rotation, (2., 10., 2.))}, "Scale")
     entry = next(c for c in document.project.node_copies if c.name == entry.name)
     assert entry.size == (4., 20., 4.) and document.node_pose(copy).scale == (1., 1., 1.)
+
+
+def test_each_shape_can_have_its_own_picture(document, tmp_path):
+    from io import BytesIO
+
+    import numpy as np
+    from PIL import Image
+
+    from hbeditor.model.native_textures import image_texture
+    out = BytesIO()
+    Image.new("RGBA", (64, 64), (255, 0, 0, 255)).save(out, "PNG")
+    red = out.getvalue()
+    a = document.add_primitive("box", (0., 1., 10.), (2., 2., 2.))
+    b = document.add_primitive("plane", (4., .05, 10.), (4., .1, 4.))
+    document.set_primitive(a, picture=red, stretch=True)
+    pack = reread(document)
+    boxes = {n.name: n for n in pack.roots[0].children if n is not None}
+    mat_a = boxes[document.node_items()[a].label].mesh.polygons[0].material
+    mat_b = boxes[document.node_items()[b].label].mesh.polygons[0].material
+    assert mat_a is not mat_b and mat_a.name.endswith("_picture")
+    pixels = image_texture(mat_a).mipmaps()[0]
+    assert (pixels[..., 0] > 250).all() and (pixels[..., 1] < 5).all()  # the picture
+    assert not (image_texture(mat_b).mipmaps()[0][..., 1] < 5).all()   # the plane keeps the lane texture
+    uvs = boxes[document.node_items()[a].label].mesh.uvs
+    assert uvs.min() >= -1e-4 and uvs.max() <= 1 + 1e-4  # stretched: once per face
+    saved = tmp_path / "p.hbproj"
+    save_project(saved, document.project, {})
+    entry = next(c for c in load_project(saved)[0].node_copies if c.name == document.node_items()[a].label)
+    assert entry.picture == red and entry.stretch

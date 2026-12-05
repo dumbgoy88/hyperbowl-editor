@@ -56,15 +56,20 @@ def copy_payload(c) -> dict:
         return {"source": c.source, "name": c.name}
     if isinstance(c, NodePrefab):
         return {"prefab": c.source, "scene": c.scene, "name": c.name, "position": c.position, "root": c.root}
-    return {"primitive": c.kind, "name": c.name, "size": c.size, "position": c.position,
-            "material": c.material, "root": c.root}
+    entry = {"primitive": c.kind, "name": c.name, "size": c.size, "position": c.position,
+             "material": c.material, "root": c.root}
+    if c.picture is not None:
+        entry.update(picture=base64.b64encode(c.picture).decode("ascii"), stretch=c.stretch)
+    return entry
 
 
 def copy_entry(c: dict):
     if "primitive" in c:
         return NodePrimitive(str(c["name"]), str(c["primitive"]), tuple(float(v) for v in c["size"])[:3],
                              tuple(float(v) for v in c["position"])[:3], str(c.get("material", "")),
-                             str(c.get("root", "")))
+                             str(c.get("root", "")),
+                             base64.b64decode(c["picture"], validate=True) if c.get("picture") else None,
+                             bool(c.get("stretch", False)))
     if "prefab" in c:
         scene = c["scene"]
         if type(scene) is not int or not 0 <= scene <= 6:

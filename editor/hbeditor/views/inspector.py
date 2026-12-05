@@ -43,7 +43,7 @@ class Inspector(QScrollArea):
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
         if nodes and not selected:
             signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits,
-                         self.document.project.solidity,
+                         self.document.project.solidity, self.document.project.node_copies,
                          self.document.project.expanded_nodes, self.document.project.texture_edits,
                          self.document.project.removed_nodes)
             if signature != self.signature:
@@ -338,8 +338,10 @@ class Inspector(QScrollArea):
                 collapse.clicked.connect(lambda: self.document.collapse_node(key))
                 layout.addWidget(collapse)
         if len(nodes) == 1:
-            self.primitive_section(layout, next(iter(nodes)))
-            self.texture_section(layout, next(iter(nodes)))
+            key = next(iter(nodes))
+            self.primitive_section(layout, key)
+            if self.document.primitive_for(key) is None:  # shapes get their own picture instead (shared otherwise)
+                self.texture_section(layout, key)
         layout.addStretch()
 
     def primitive_section(self, layout: QVBoxLayout, key: str) -> None:
@@ -385,6 +387,38 @@ class Inspector(QScrollArea):
         material.setCurrentText(current)
         material.textActivated.connect(lambda text: self.document.set_primitive(key, material=text))
         form.addRow("Material", material)
+
+        picture_row = QWidget()
+        buttons = QHBoxLayout(picture_row)
+        buttons.setContentsMargins(0, 0, 0, 0)
+        buttons.setSpacing(3)
+        choose = QPushButton("Choose Picture…" if entry.picture is None else "Change Picture…")
+        choose.setToolTip("Give only this shape its own picture (other shapes and the lane keep theirs)")
+        clear = QPushButton("Clear")
+        clear.setEnabled(entry.picture is not None)
+
+        def pick(_=False) -> None:
+            from PySide6.QtWidgets import QFileDialog
+            from .ball_skin import picture_png
+            path, _ = QFileDialog.getOpenFileName(self, f"Picture for {entry.name}", "",
+                                                  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga)")
+            if path:
+                try:
+                    self.document.set_primitive(key, picture=picture_png(path))
+                except (OSError, ValueError) as error:
+                    self.report_error(f"Couldn't read that picture: {error}")
+
+        choose.clicked.connect(pick)
+        clear.clicked.connect(lambda: self.document.set_primitive(key, picture=None))
+        buttons.addWidget(choose, 1)
+        buttons.addWidget(clear)
+        form.addRow("Picture (this shape only)", picture_row)
+        if entry.picture is not None:
+            from PySide6.QtWidgets import QCheckBox
+            stretch = QCheckBox("Stretch over each face (instead of repeating)")
+            stretch.setChecked(entry.stretch)
+            stretch.clicked.connect(lambda checked: self.document.set_primitive(key, stretch=bool(checked)))
+            form.addRow("", stretch)
 
     def texture_section(self, layout: QVBoxLayout, key: str) -> None:
         """Thumbnails of this node's level-owned textures with Replace/Revert."""

@@ -183,7 +183,7 @@ Exec="$repo/run-editor.sh"
 Path=$repo
 Icon=$repo/assets/icon.svg
 Terminal=false
-Categories=Game;Development;
+Categories=Development;
 EOF
 fi
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$apps" >/dev/null 2>&1 || true

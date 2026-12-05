@@ -513,7 +513,17 @@ class Document(QObject):
         """edits: path -> NodeEdit (replaces any previous edit of that node)."""
         merged = {edit.path: edit for edit in self.project.node_edits}
         merged.update(edits)
-        self.change(replace(self.project, node_edits=tuple(merged[k] for k in sorted(merged))), label)
+        paths = {node.name: path for _, node, path in getattr(self.provider, "_added_copies", [])}
+        copies = list(self.project.node_copies)
+        for i, entry in enumerate(copies):
+            if isinstance(entry, NodePrimitive):
+                edit = edits.get(paths.get(entry.name))
+                if edit and edit.scale != (1., 1., 1.):
+                    size = tuple(length * scale for length, scale in zip(entry.size, edit.scale))
+                    copies[i] = replace(entry, size=size)
+                    merged[edit.path] = replace(edit, scale=(1., 1., 1.))
+        self.change(replace(self.project, node_copies=tuple(copies),
+                            node_edits=tuple(merged[k] for k in sorted(merged))), label)
 
     def script(self, text: str, merge: int = 0) -> None:
         if normalized(self.stage.text) == text:

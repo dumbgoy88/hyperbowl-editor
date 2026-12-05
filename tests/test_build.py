@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hbtools.build import box, build_mesh, find_template, object_node
+from hbtools.build import PRIMITIVES, TILE, box, build_mesh, find_template, object_node
 from hbtools.dat import DatError, parse_dat, read_dat
 
 DATA = Path(os.environ.get("HB_DATA", ""))
@@ -26,7 +26,7 @@ def test_box_faces_point_outward_and_store_clockwise():
             n += np.cross(a, b)
         assert np.dot(n, polygon.normal) < 0
     np.testing.assert_allclose(mesh.bounds, [[0, 0, 0], [2, 4, 6]])
-    assert mesh.uv_count == 4 and mesh.normal_count == 0
+    assert mesh.normal_count == 0
 
 
 def test_limits_and_degenerates():
@@ -59,7 +59,6 @@ def test_new_cube_node_round_trips_in_a_level_pack():
 
 @pytest.mark.parametrize("kind", ["box", "ramp", "plane", "cylinder"])
 def test_primitives_face_outward(kind):
-    from hbtools.build import PRIMITIVES
     positions, faces, uvs = PRIMITIVES[kind]((2, 1, 4), (0, 0, 0))
     mesh = build_mesh(kind, positions, faces, corner_uvs=uvs)
     assert len(mesh.polygons) == len(faces)
@@ -69,3 +68,17 @@ def test_primitives_face_outward(kind):
             assert np.dot(polygon.normal, loop.mean(0)) > -1e-6, f"{kind} face points inward"
     else:
         assert np.allclose(mesh.polygons[0].normal, (0, 1, 0))
+
+
+@pytest.mark.parametrize("kind", PRIMITIVES)
+def test_primitive_uvs_tile_at_world_scale(kind):
+    positions, faces, uvs = PRIMITIVES[kind]((3, 10, 7), (5, 2, -4))
+    for face, uv in zip(faces, uvs, strict=True):
+        points = positions[list(face)]
+        distances = np.linalg.norm(points[:, None] - points, axis=2)
+        uv_distances = np.linalg.norm(uv[:, None] - uv, axis=2)
+        np.testing.assert_allclose(uv_distances, distances / TILE)
+    if kind == "cylinder":
+        sides = uvs[:-2]
+        for left, right in zip(sides, sides[1:]):
+            np.testing.assert_allclose(left[[3, 2]], right[[0, 1]])

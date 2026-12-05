@@ -272,3 +272,44 @@ def test_primitives_add_resize_duplicate_delete_save_export(document, tmp_path):
         "deleting a primitive removes its copies too"
     document.undo.undo()
     assert sum(v.label.startswith("ramp1") for v in document.node_items().values()) == 2
+
+
+def test_rotated_primitive_scale_preserves_bounds_and_tiles(document):
+    from dataclasses import replace
+
+    from hbtools.dat import parse_dat, read_dat
+    from hbeditor.model.native_nodes import find, pose_matrix, subtree_bounds, world_matrix
+
+    key = document.add_primitive("box", (5., 1., -9.))
+    path = document.node_items()[key].path
+    pose = NodeEdit(path, (7., 4., -2.), (20., 35., 10.))
+    document.set_node_edits({path: pose}, "Move and rotate")
+    before = document.project
+    scaled = replace(pose, scale=(1., 5., 1.))
+
+    def preview_bounds(edit):
+        mesh, = document.provider.meshes(key)
+        matrix = pose_matrix(edit.position, edit.rotation, edit.scale)
+        points = mesh.positions @ matrix[:3, :3].T + matrix[:3, 3]
+        return np.array([points.min(0), points.max(0)])
+
+    expected = preview_bounds(scaled)
+    document.set_node_edits({path: scaled}, "Scale")
+    assert document.primitive_for(key).size == (2., 10., 2.)
+    assert document.node_pose(key) == pose
+    bounds = preview_bounds(document.node_pose(key))
+    np.testing.assert_allclose(bounds.mean(0), pose.position)
+    np.testing.assert_allclose(bounds, expected)
+    mesh, = document.provider.meshes(key)
+    assert mesh.uvs.max() == pytest.approx(5.)
+
+    files = BACKENDS["native"].export(document.project)
+    pack = parse_dat(files["level1.dat"], common=read_dat(document.project.data_dir / "common.dat"))
+    node = find(pack, path)
+    np.testing.assert_allclose(subtree_bounds(node, world_matrix(pack, path)), expected, atol=1e-5)
+    assert node.mesh.uvs.max() == pytest.approx(5.)
+
+    document.undo.undo()
+    assert document.project == before
+    assert document.primitive_for(key).size == (2., 2., 2.)
+    np.testing.assert_allclose(preview_bounds(scaled), expected)

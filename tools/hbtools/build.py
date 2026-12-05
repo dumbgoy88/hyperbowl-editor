@@ -18,6 +18,7 @@ import numpy as np
 
 from .dat import CORNER, Blob, DatError, Mesh, Node, NodeType, Polygon
 
+TILE = 2.0  # world units per texture repeat on generated primitives
 MAX_INDEX = 0xFFFE  # 0xFFFF means "absent" for UV/normal indices
 LEGACY_POINTER = 0x01000000  # arbitrary non-zero, overwritten at load
 
@@ -103,7 +104,12 @@ def box(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
     # index = 4*xi + 2*yi + zi; each face CCW seen from outside
     faces = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
     uv = np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float)
-    return p, faces, [uv] * len(faces)
+    uvs = []
+    for a, b, _, d in faces:
+        width = np.linalg.norm(p[b] - p[a])
+        height = np.linalg.norm(p[d] - p[a])
+        uvs.append(uv * (width, height) / TILE)
+    return p, faces, uvs
 
 
 def _newell_normal(points: np.ndarray):
@@ -131,7 +137,10 @@ def ramp(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
     uvs = [np.array([(0, 0), (0, 1), (1, 1), (1, 0)], float), np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float),
            np.array([(0, 1), (0, 0), (1, 0), (1, 1)], float), np.array([(0, 1), (1, 0), (1, 1)], float),
            np.array([(0, 1), (1, 1), (1, 0)], float)]
-    return p, faces, uvs
+    width, height, depth = np.abs(size)
+    spans = [(width, depth), (width, np.hypot(height, depth)), (width, height),
+             (depth, height), (depth, height)]
+    return p, faces, [uv * span / TILE for uv, span in zip(uvs, spans)]
 
 
 def plane(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
@@ -139,7 +148,8 @@ def plane(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0)):
     sx, _, sz = np.asarray(size, float) / 2
     cx, cy, cz = center
     p = np.array([(-sx, 0, sz), (sx, 0, sz), (sx, 0, -sz), (-sx, 0, -sz)]) + (cx, cy, cz)
-    return p, [(0, 1, 2, 3)], [np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float)]
+    uv = np.array([(0, 1), (1, 1), (1, 0), (0, 0)], float)
+    return p, [(0, 1, 2, 3)], [uv * np.abs([size[0], size[2]]) / TILE]
 
 
 def cylinder(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0), segments: int = 16):
@@ -150,15 +160,19 @@ def cylinder(size=(1.0, 1.0, 1.0), center=(0.0, 0.0, 0.0), segments: int = 16):
     ring = np.stack([np.cos(angles) * rx, np.zeros(segments), np.sin(angles) * rz], 1)
     p = np.concatenate([ring + (0, -hy, 0), ring + (0, hy, 0)]) + (cx, cy, cz)
     faces, uvs = [], []
+    u0 = 0.0
+    height = abs(size[1]) / TILE
     for i in range(segments):
         j = (i + 1) % segments
         faces.append((i, i + segments, j + segments, j))  # CCW seen from outside
-        u0, u1 = i / segments, (i + 1) / segments
-        uvs.append(np.array([(u0, 1), (u0, 0), (u1, 0), (u1, 1)], float))
+        u1 = u0 + np.linalg.norm(ring[j] - ring[i]) / TILE
+        uvs.append(np.array([(u0, height), (u0, 0), (u1, 0), (u1, height)], float))
+        u0 = u1
     # ring angles run +X -> +Z: clockwise seen from above (Y-up), so the top cap is reversed
     faces.append(tuple(reversed(range(segments, 2 * segments))))  # top (+Y)
     faces.append(tuple(range(segments)))                           # bottom (-Y)
     cap = np.stack([.5 + np.cos(angles) / 2, .5 + np.sin(angles) / 2], 1)
+    cap *= np.abs([size[0], size[2]]) / TILE
     uvs += [cap[::-1], cap]
     return p, faces, uvs
 

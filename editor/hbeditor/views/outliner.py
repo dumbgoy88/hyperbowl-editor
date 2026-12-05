@@ -126,6 +126,8 @@ class Outliner(QWidget):
                         text = "   " * depth + ("› " if depth else "") + node.label
                         kind = self.document.node_kind(key)
                         text += f"  ({kind})" if kind else ""
+                        if not kind and self.document.is_solid(key) is False:
+                            text += "  (not solid)"
                         item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")

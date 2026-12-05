@@ -362,6 +362,49 @@ def remove_geometry(pack, paths) -> list[tuple[object, object]]:
     return stripped
 
 
+SOLID = 0x01  # bit 0 of Node.flags_after[1]: the node's triangles enter the stage's collision octree
+
+
+def own_solid(node) -> bool:
+    return bool(node.flags_after[1] & SOLID)
+
+
+def set_own_solid(node, solid: bool) -> None:
+    flags = node.flags_after
+    node.flags_after = flags[:1] + bytes([(flags[1] & ~SOLID & 0xFF) | (SOLID if solid else 0)]) + flags[2:]
+
+
+def is_solid(pack, path: str) -> bool:
+    """Whether the ball can hit the node at `path`: its own bit and every group above it must be set (a cleared
+    group prunes its whole subtree; docs/progress/collision-research.md)."""
+    root_name, *indices = path.split("/")
+    node = next((r for r in pack.roots if r.name == root_name), None)
+    chain = [node]
+    for index in indices:
+        node = node.children[int(index)] if node is not None and int(index) < len(node.children) else None
+        chain.append(node)
+    return all(n is not None and own_solid(n) for n in chain)
+
+
+def apply_solidity(pack, edits) -> None:
+    """edits: (path, solid). Not solid clears the node's own bit (its whole subtree drops out of collision);
+    solid sets the bit on the node, its subtree and every group above it."""
+    for path, solid in edits:
+        node = find(pack, path)
+        if node is None:
+            raise KeyError(f"Unknown node {path!r}")
+        if not solid:
+            set_own_solid(node, False)
+            continue
+        for current in node.walk():
+            set_own_solid(current, True)
+        parts = path.split("/")
+        for depth in range(1, len(parts)):
+            parent = find(pack, "/".join(parts[:depth]))
+            if parent is not None:
+                set_own_solid(parent, True)
+
+
 def restore_geometry(stripped) -> None:
     for node, mesh in reversed(stripped):
         node.mesh = mesh

@@ -348,8 +348,10 @@ class Document(QObject):
             edits = [replace(e, path=remap(e.path)) for e in project.node_edits if remap(e.path) is not None]
             expanded = [remap(p) for p in project.expanded_nodes if remap(p) is not None]
             removed = [remap(p) for p in project.removed_nodes if remap(p) is not None]
+            solidity = [(remap(p), s) for p, s in project.solidity if remap(p) is not None]
             project = replace(project, node_copies=tuple(copies), node_edits=tuple(edits),
-                              expanded_nodes=tuple(expanded), removed_nodes=tuple(removed))
+                              expanded_nodes=tuple(expanded), removed_nodes=tuple(removed),
+                              solidity=tuple(solidity))
         self.change(project, "Delete copies", set())
         return True
 
@@ -362,6 +364,41 @@ class Document(QObject):
         else:
             edits[material] = TextureEdit(material, png)
         self.change(replace(self.project, texture_edits=tuple(edits[k] for k in sorted(edits))), label)
+
+    def is_solid(self, key: str) -> bool | None:
+        """Whether the ball collides with a level node (None for things that aren't level nodes)."""
+        item = self.node_items().get(key)
+        pack = getattr(self.provider, "pack", None)
+        if item is None or pack is None:
+            return None
+        from ..model.native_nodes import find, own_solid
+        parts = item.path.split("/")
+        chain = ["/".join(parts[:depth]) for depth in range(1, len(parts) + 1)]
+        own = {}
+        for path in chain:
+            node = next((r for r in pack.roots if r.name == path), None) if "/" not in path else find(pack, path)
+            if node is None:
+                return None
+            own[path] = own_solid(node)
+        for path, solid in self.project.solidity:  # same rules, in the same order, as apply_solidity
+            for current in chain:
+                if not solid and current == path:
+                    own[current] = False
+                elif solid and (current == path or current.startswith(path + "/") or path.startswith(current + "/")):
+                    own[current] = True
+        return all(own.values())
+
+    def set_solid(self, keys, solid: bool) -> int:
+        """Make level nodes solid (the ball bumps into them) or not. Returns how many changed."""
+        items = self.node_items()
+        changed = [items[k].path for k in keys if k in items and self.is_solid(k) is not None
+                   and self.is_solid(k) != solid]
+        if not changed:
+            return 0
+        entries = [entry for entry in self.project.solidity if entry[0] not in changed]
+        entries += [(path, solid) for path in changed]
+        self.change(replace(self.project, solidity=tuple(entries)), "Solid" if solid else "Not solid")
+        return len(changed)
 
     def set_ball_skin(self, skin) -> None:
         """Wrap a picture around the player's ball (a BallSkin), or None for the game's own balls."""

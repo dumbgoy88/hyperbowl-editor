@@ -43,6 +43,7 @@ class Inspector(QScrollArea):
         nodes = {key: item for key, item in self.document.node_items().items() if key in self.document.selection}
         if nodes and not selected:
             signature = ("nodes", tuple(sorted(nodes)), self.document.project.node_edits,
+                         self.document.project.solidity,
                          self.document.project.expanded_nodes, self.document.project.texture_edits,
                          self.document.project.removed_nodes)
             if signature != self.signature:
@@ -243,6 +244,18 @@ class Inspector(QScrollArea):
             warning.setWordWrap(True)
             warning.setStyleSheet("color: #f5cd88")
             layout.addWidget(warning)
+        states = {self.document.is_solid(key) for key in nodes} - {None}
+        if states and not kinds:
+            from PySide6.QtWidgets import QCheckBox
+            solid = QCheckBox("Solid: the ball and pins bump into it")
+            solid.setToolTip("Untick to let the ball roll straight through (like the game's trees, shadows and "
+                             "water). Applied to the level on Install.")
+            solid.setTristate(len(states) > 1)
+            solid.setCheckState(Qt.CheckState.PartiallyChecked if len(states) > 1 else
+                                Qt.CheckState.Checked if states == {True} else Qt.CheckState.Unchecked)
+            keys = set(nodes)
+            solid.clicked.connect(lambda checked, keys=keys: self.document.set_solid(keys, bool(checked)))
+            layout.addWidget(solid)
         edits = {edit.path: edit for edit in self.document.project.node_edits}
 
         def pose(item):

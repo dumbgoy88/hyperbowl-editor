@@ -43,6 +43,7 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
         "texture_edits": [
             {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
         ],
+        "solidity": [[path, solid] for path, solid in project.solidity],
         "ball_skin": None if project.ball_skin is None else {
             "png": base64.b64encode(project.ball_skin.png).decode("ascii"), "repeats": project.ball_skin.repeats,
             "turn": project.ball_skin.turn},
@@ -115,5 +116,9 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
                                                   int(skin.get("repeats", 2)), float(skin.get("turn", 35.)))
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise ValueError(f"Invalid ball skin in project: {error}") from error
+    try:
+        solidity = tuple((str(path), bool(solid)) for path, solid in payload.get("solidity", []))
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"Invalid solidity in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
-                   tuple(expanded), textures, copies, tuple(removed), skin), state
+                   tuple(expanded), textures, copies, tuple(removed), solidity, skin), state

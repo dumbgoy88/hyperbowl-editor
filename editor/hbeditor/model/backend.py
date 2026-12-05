@@ -35,6 +35,8 @@ class Project:
     node_copies: tuple[NodeCopy, ...] = ()
     # Original level nodes whose geometry is removed in-game (names stay for the scripts).
     removed_nodes: tuple[str, ...] = ()
+    # (node path, solid) overrides of whether the ball collides with a node (native_nodes.apply_solidity).
+    solidity: tuple[tuple[str, bool], ...] = ()
     # A picture wrapped around the player's ball (all six balls in common.dat; see ball_skin.py).
     ball_skin: BallSkin | None = None
 
@@ -125,7 +127,7 @@ class NativeBackend:
             raise ValueError("Open a native stage before exporting its encoded script")
         files = {project.script_name: native_scene.encode(project.stage.text)}
         if (project.node_edits or project.texture_edits or project.node_copies or project.removed_nodes
-                or project.ball_skin):
+                or project.ball_skin or project.solidity):
             files.update(export_level(project))
         return files
 
@@ -148,6 +150,8 @@ def export_level(project: Project) -> dict[str, bytes]:
     apply_copies(pack, project.node_copies, applicable_roots(project.stage), sources)
     apply_edits(pack, applicable_roots(project.stage), project.node_edits, project.expanded_nodes)
     remove_geometry(pack, project.removed_nodes)  # after edits: pivots come from the full geometry
+    from .native_nodes import apply_solidity
+    apply_solidity(pack, project.solidity)
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)
     files = {level.name: pack.to_bytes()}

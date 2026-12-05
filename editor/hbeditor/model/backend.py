@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import native_scene
+from .ball_skin import BallSkin
 from .demo import DemoMeshes, template
 from .meshes import MeshProvider
 from .native_mesh import open_pack
@@ -34,6 +35,8 @@ class Project:
     node_copies: tuple[NodeCopy, ...] = ()
     # Original level nodes whose geometry is removed in-game (names stay for the scripts).
     removed_nodes: tuple[str, ...] = ()
+    # A picture wrapped around the player's ball (all six balls in common.dat; see ball_skin.py).
+    ball_skin: BallSkin | None = None
 
 
 class ProjectBackend(Protocol):
@@ -121,7 +124,8 @@ class NativeBackend:
         if not project.script_name:
             raise ValueError("Open a native stage before exporting its encoded script")
         files = {project.script_name: native_scene.encode(project.stage.text)}
-        if project.node_edits or project.texture_edits or project.node_copies or project.removed_nodes:
+        if (project.node_edits or project.texture_edits or project.node_copies or project.removed_nodes
+                or project.ball_skin):
             files.update(export_level(project))
         return files
 
@@ -146,7 +150,14 @@ def export_level(project: Project) -> dict[str, bytes]:
     remove_geometry(pack, project.removed_nodes)  # after edits: pivots come from the full geometry
     from .native_textures import apply_texture_edits
     apply_texture_edits(pack, project.texture_edits)
-    return {level.name: pack.to_bytes()}
+    files = {level.name: pack.to_bytes()}
+    if project.ball_skin is not None:
+        # The balls live in common.dat (shared by every lane). Edited in place: the level above refers to
+        # these same objects, and their stream positions don't change.
+        from .ball_skin import apply_ball_skin
+        apply_ball_skin(pack.common, project.ball_skin)
+        files["common.dat"] = pack.common.to_bytes()
+    return files
 
 
 BACKENDS: dict[str, ProjectBackend] = {"demo": DemoBackend(), "native": NativeBackend()}

@@ -363,6 +363,11 @@ class Document(QObject):
             edits[material] = TextureEdit(material, png)
         self.change(replace(self.project, texture_edits=tuple(edits[k] for k in sorted(edits))), label)
 
+    def set_ball_skin(self, skin) -> None:
+        """Wrap a picture around the player's ball (a BallSkin), or None for the game's own balls."""
+        label = "Remove ball skin" if skin is None else "Ball skin"
+        self.change(replace(self.project, ball_skin=skin), label)
+
     def can_expand(self, key: str) -> bool:
         item = self.node_items().get(key)
         edited = {edit.path for edit in self.project.node_edits}

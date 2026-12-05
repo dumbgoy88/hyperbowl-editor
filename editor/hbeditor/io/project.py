@@ -7,6 +7,7 @@ import tempfile
 from typing import Any
 
 from ..model.backend import BACKENDS, Project
+from ..model.ball_skin import BallSkin
 from ..model.native_nodes import NodeCopy, NodeEdit, NodePrefab, NodePrimitive
 from ..model.native_textures import TextureEdit
 from ..model.stage import Stage
@@ -42,6 +43,8 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
         "texture_edits": [
             {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
         ],
+        "ball_skin": None if project.ball_skin is None else {
+            "png": base64.b64encode(project.ball_skin.png).decode("ascii"), "repeats": project.ball_skin.repeats},
     }
     atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
@@ -105,5 +108,11 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
     removed = payload.get("removed_nodes", [])
     if not isinstance(removed, list) or not all(isinstance(p, str) for p in removed):
         raise ValueError("Invalid removed_nodes in project")
+    skin = payload.get("ball_skin")
+    try:
+        skin = None if skin is None else BallSkin(base64.b64decode(skin["png"], validate=True),
+                                                  int(skin.get("repeats", 2)))
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+        raise ValueError(f"Invalid ball skin in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
-                   tuple(expanded), textures, copies, tuple(removed)), state
+                   tuple(expanded), textures, copies, tuple(removed), skin), state

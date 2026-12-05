@@ -150,6 +150,8 @@ class MainWindow(QMainWindow):
         edit.addSeparator()
         edit.addAction(self.action("Drop to Floor", self.drop_to_floor, "End"))
         edit.addAction(self.action("Scale with Mouse  (S in the 3D view)", self.scale_with_mouse))
+        edit.addSeparator()
+        edit.addAction(self.action("Ball Skin…", self.ball_skin))
         edit.addAction(self.action("Reset Transform", self.reset_transform))
         edit.addAction(self.action("Restore All Removed Geometry", self.restore_removed))
         edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
@@ -339,6 +341,23 @@ class MainWindow(QMainWindow):
             self.document.duplicate_nodes()
             return
         self.document.paste(self.document.copy(), "Duplicate selection")
+
+    def ball_skin(self) -> None:
+        """Wrap a picture around the player's ball (Edit > Ball Skin…)."""
+        if not self.ensure_stage("Ball skins"):
+            return
+        sources = getattr(self.document.provider, "sources", None)
+        if sources is None:
+            self.note("This stage has no game files to take the ball from.")
+            return
+        from .ball_skin import BallSkinDialog
+        dialog = BallSkinDialog(self, sources.common, self.document.project.ball_skin)
+        if dialog.exec():
+            skin = dialog.skin()
+            if skin != self.document.project.ball_skin:
+                self.document.set_ball_skin(skin)
+                self.note("Ball skin set. It's written to common.dat when you Install." if skin
+                          else "Ball skin removed.")
 
     def scale_with_mouse(self) -> None:
         gl = self.viewport.gl

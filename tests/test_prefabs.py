@@ -121,3 +121,34 @@ def test_array_reset_and_move(document):
     assert document.node_pose(keys[0]).position == pytest.approx(item.pivot)
     pack = reread(document)
     assert sum(1 for n in pack.roots[0].children if n is not None and n.name.startswith("towers_front_copy")) == 3
+
+
+@pytest.mark.parametrize("browse", [False, True], ids=["catalog", "pack-tree"])
+def test_prefab_item_survives_reset_during_activation(document, qtbot, browse):
+    import shiboken6
+    from hbeditor.views.prefabs import BROWSE, PrefabPanel
+
+    panel = PrefabPanel(document)
+    qtbot.addWidget(panel)
+    if browse:
+        panel.category.setCurrentText(BROWSE)
+        root = panel.tree.topLevelItem(0)
+        assert root.childCount() == 0
+        root.setExpanded(True)
+        assert shiboken6.isValid(root)
+        item = root.child(0)
+        root.setExpanded(False)
+        root.setExpanded(True)
+        assert root.child(0) is item
+        panel.tree.setCurrentItem(item)
+    else:
+        item = panel.list.item(0)
+        panel.list.setCurrentItem(item)
+
+    panel.place_requested.connect(lambda *_: document.open(document.project))
+    if browse:
+        panel.tree.itemDoubleClicked.emit(item, 0)
+    else:
+        panel.list.itemDoubleClicked.emit(item)
+    assert shiboken6.isValid(item)
+    qtbot.waitUntil(lambda: not shiboken6.isValid(item))

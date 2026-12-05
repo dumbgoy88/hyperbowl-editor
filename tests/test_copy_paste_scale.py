@@ -94,3 +94,32 @@ def test_enter_in_a_properties_number_box_does_not_crash(qtbot, document):
         assert shiboken6.isValid(box)  # not deleted while it was still handling the Enter key
         qtbot.wait(10)
         assert document.node_pose(lane).scale[2] == float(value)
+
+
+@needs_data
+def test_node_panel_buttons_survive_their_rebuild(qtbot, document):
+    import shiboken6
+    from PySide6.QtWidgets import QPushButton
+    from hbeditor.views.inspector import Inspector
+
+    inspector = Inspector(document, lambda message: None)
+    qtbot.addWidget(inspector)
+    lane = next(k for k, v in document.node_items().items() if v.label == "lain")
+    document.select({lane})
+
+    def click(label):
+        panel = inspector.widget()
+        button = next(b for b in panel.findChildren(QPushButton) if b.text() == label)
+        button.click()
+        assert shiboken6.isValid(button)
+        assert inspector.widget() is not panel
+        qtbot.waitUntil(lambda: not shiboken6.isValid(button))
+
+    click("Expand into parts")
+    document.undo.undo()
+    document.move_nodes({lane: (1., 0., 0.)}, "Move")
+    click("Reset transform")
+    document.remove_geometry({lane})
+    document.select({lane})
+    click("Restore geometry")
+    assert not document.is_removed(lane)

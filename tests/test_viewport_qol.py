@@ -105,3 +105,30 @@ def test_shortcuts_belong_to_viewport(qtbot, monkeypatch, tmp_path):
             assert (view.camera.yaw, view.camera.pitch) == (expected.yaw, expected.pitch)
     for key in ("H", "Alt+H", "Shift+H"):
         assert shortcuts[key].context() == Qt.ShortcutContext.WidgetShortcut
+
+
+def test_outliner_item_survives_edit_during_selection(qtbot, document):
+    import shiboken6
+
+    panel = Outliner(document)
+    qtbot.addWidget(panel)
+    item = next(iter(panel.items.values()))
+    document.selection_changed.connect(lambda: document.script(document.stage.text + ";edited\n"))
+    panel.tree.setCurrentItem(item)
+    assert shiboken6.isValid(item)
+    qtbot.waitUntil(lambda: not shiboken6.isValid(item))
+    assert panel.tree.selectedItems() == [panel.items[next(iter(document.selection))]]
+
+
+def test_asset_item_survives_reset_during_placement(qtbot, document):
+    import shiboken6
+    from hbeditor.views.outliner import Assets
+
+    assets = Assets(document)
+    qtbot.addWidget(assets)
+    initial_project = document.project
+    item = assets.item(0)
+    assets.itemDoubleClicked.connect(lambda _: document.open(initial_project))
+    assets.itemDoubleClicked.emit(item)
+    assert shiboken6.isValid(item)
+    qtbot.waitUntil(lambda: not shiboken6.isValid(item))

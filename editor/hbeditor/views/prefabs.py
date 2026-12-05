@@ -131,7 +131,11 @@ class PrefabPanel(QWidget):
         self.tree.itemExpanded.connect(self.fill)
         self.timer = QTimer(self, interval=0)
         self.timer.timeout.connect(self.next_thumbnail)
-        document.reset.connect(self.reset)
+        # Stop thumbnail work for the previous project before the deferred item rebuild.
+        document.reset.connect(self.timer.stop)
+        self.reset_timer = QTimer(self, singleShot=True, interval=0)
+        self.reset_timer.timeout.connect(self.reset)
+        document.reset.connect(self.reset_timer.start)
         self.reset()
 
     # data ------------------------------------------------------------------------------------
@@ -235,7 +239,7 @@ class PrefabPanel(QWidget):
                 top.setExpanded(bool(matches))
                 top.setHidden(not matches)
             else:
-                QTreeWidgetItem(top, ["…"])  # placeholder until expanded
+                top.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
 
     @staticmethod
     def walk(pack):
@@ -251,15 +255,15 @@ class PrefabPanel(QWidget):
         item.setData(0, ROLE, (scene, path, node.name))
         item.setToolTip(0, f"{node.name}\n{STAGES[scene]} · {path}")
         if lazy and any(c is not None for c in node.children):
-            QTreeWidgetItem(item, ["…"])
+            item.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator)
         return item
 
     def fill(self, item: QTreeWidgetItem) -> None:
-        if item.childCount() != 1 or item.child(0).data(0, ROLE) is not None:
+        if item.childIndicatorPolicy() != QTreeWidgetItem.ChildIndicatorPolicy.ShowIndicator:
             return
         scene, path, _ = item.data(0, ROLE)
         pack = self.pack(scene)
-        item.takeChildren()
+        item.setChildIndicatorPolicy(QTreeWidgetItem.ChildIndicatorPolicy.DontShowIndicatorWhenChildless)
         if pack is None:
             return
         for child_path, node in children(pack, path):

@@ -1,5 +1,5 @@
 """Scene tree and drag source for asset placement."""
-from PySide6.QtCore import QMimeData, QSignalBlocker, Qt
+from PySide6.QtCore import QMimeData, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QLineEdit, QListWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
@@ -40,7 +40,10 @@ class Outliner(QWidget):
         self.groups: dict[tuple[int, str], QTreeWidgetItem] = {}
         self.tree.itemSelectionChanged.connect(self.selection_from_tree)
         document.reset.connect(self.reset_expansion)
-        document.changed.connect(self.refresh)
+        # A focus-out edit can change the document during a tree selection event.
+        self.refresh_timer = QTimer(self, singleShot=True, interval=0)
+        self.refresh_timer.timeout.connect(self.refresh)
+        document.changed.connect(self.refresh_timer.start)
         document.selection_changed.connect(self.selection_from_document)
         self.refresh()
 
@@ -162,7 +165,9 @@ class Assets(QListWidget):
         self.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.setUniformItemSizes(True)
         self.itemDoubleClicked.connect(lambda item: document.place(item.text(), (0., 0., 0.)))
-        document.reset.connect(self.refresh)
+        self.refresh_timer = QTimer(self, singleShot=True, interval=0)
+        self.refresh_timer.timeout.connect(self.refresh)
+        document.reset.connect(self.refresh_timer.start)
         self.refresh()
 
     def refresh(self) -> None:

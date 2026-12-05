@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-05 01:19 EST** · **Texture picker.** **Choose Texture…** on a shape (and **Ball Skin → Choose Picture…**)
+  opens a thumbnail browser of every game texture, from this lane, the shared bowling set and all other lanes, plus
+  your own pictures: a **Textures** folder in the game install (`~/Games/Hyperbowl/Textures`) and any folders you
+  add. Searchable; **Browse File…** for anything else.
 - **2026-12-05 01:02 EST** · **Each shape its own picture.** Select a box, plane, ramp or cylinder and press **Choose
   Picture…** in Properties: only that shape changes (it gets a private copy of its material), with an option to
   stretch the picture over each face like a poster instead of repeating it.

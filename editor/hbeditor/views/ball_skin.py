@@ -111,15 +111,23 @@ class BallSkinDialog(QDialog):
         return BallSkin(self.png, int(self.wrap.currentData()), float(self.turn.value()))
 
     def choose(self) -> None:
-        filename, _ = QFileDialog.getOpenFileName(self, "Picture for the ball", "",
-                                                  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga)")
-        if not filename:
-            return
-        try:
-            self.png = picture_png(filename)
-        except (OSError, ValueError) as error:
-            self.preview.setText(f"Couldn't read that picture: {error}")
-            return
+        document = getattr(self.parent(), "document", None)
+        if document is not None and getattr(document.provider, "sources", None) is not None:
+            from .texture_picker import TexturePicker
+            picker = TexturePicker(self, document, "Picture for the ball", allow_lane_materials=False)
+            if not picker.exec() or picker.choice is None:
+                return
+            self.png = picker.choice[1]
+        else:
+            filename, _ = QFileDialog.getOpenFileName(self, "Picture for the ball", "",
+                                                      "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga)")
+            if not filename:
+                return
+            try:
+                self.png = picture_png(filename)
+            except (OSError, ValueError) as error:
+                self.preview.setText(f"Couldn't read that picture: {error}")
+                return
         self.removed = False
         self.remove.setEnabled(True)
         self.refresh()

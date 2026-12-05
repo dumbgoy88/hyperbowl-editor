@@ -91,7 +91,7 @@ sha_of() { sha256sum -- "$1" | cut -d' ' -f1; }
 
 # ---------------------------------------------------------------------------------------------
 step "Installing the game into $game_root"
-mkdir -p "$game_root"
+mkdir -p "$game_root" "$game_root/Textures"  # Textures: your pictures for the editor's texture picker
 if [[ -f "$game_root/disc/HyperBowl Arcade Edition CD-ROM Version.msi" ]]; then
     ok "CD files already there"
 else

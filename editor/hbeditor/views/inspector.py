@@ -392,27 +392,27 @@ class Inspector(QScrollArea):
         buttons = QHBoxLayout(picture_row)
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.setSpacing(3)
-        choose = QPushButton("Choose Picture…" if entry.picture is None else "Change Picture…")
-        choose.setToolTip("Give only this shape its own picture (other shapes and the lane keep theirs)")
+        choose = QPushButton("Choose Texture…" if entry.picture is None else "Change Texture…")
+        choose.setToolTip("Pick a game texture or one of your pictures for only this shape (other shapes and "
+                          "the lane keep theirs)")
         clear = QPushButton("Clear")
         clear.setEnabled(entry.picture is not None)
 
         def pick(_=False) -> None:
-            from PySide6.QtWidgets import QFileDialog
-            from .ball_skin import picture_png
-            path, _ = QFileDialog.getOpenFileName(self, f"Picture for {entry.name}", "",
-                                                  "Images (*.png *.jpg *.jpeg *.bmp *.gif *.webp *.tga)")
-            if path:
-                try:
-                    self.document.set_primitive(key, picture=picture_png(path))
-                except (OSError, ValueError) as error:
-                    self.report_error(f"Couldn't read that picture: {error}")
+            from .texture_picker import TexturePicker
+            picker = TexturePicker(self.window(), self.document, f"Texture for {entry.name}")
+            if not picker.exec() or picker.choice is None:
+                return
+            if picker.choice[0] == "material":  # one of this lane's own: no private copy needed
+                self.document.set_primitive(key, material=picker.choice[1], picture=None)
+            else:
+                self.document.set_primitive(key, picture=picker.choice[1])
 
         choose.clicked.connect(pick)
         clear.clicked.connect(lambda: self.document.set_primitive(key, picture=None))
         buttons.addWidget(choose, 1)
         buttons.addWidget(clear)
-        form.addRow("Picture (this shape only)", picture_row)
+        form.addRow("Texture (this shape only)", picture_row)
         if entry.picture is not None:
             from PySide6.QtWidgets import QCheckBox
             stretch = QCheckBox("Stretch over each face (instead of repeating)")

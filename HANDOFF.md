@@ -27,6 +27,7 @@ In-game results are logged as tests 10-13 in `docs/progress/ingame.md`.
 
 | Feature | Where | Notes |
 |---|---|---|
+| Rotated collision geometry | `native_nodes.bake_rotations`, `hbtools.build.transformed_mesh` | Export bakes static mesh transforms so ball contacts use the slope’s world normal. See `docs/progress/collision-research.md`. |
 | Texture picker | `views/texture_picker.py`, `model/texture_library.py` | Game textures from this lane, common.dat and every other lane, plus `~/Games/Hyperbowl/Textures` (created on first use; `install.sh` makes it) and folders added in the picker (QSettings `textures/folders`). This lane's material → used directly; anything else → PNG picture. Used by shapes and Ball Skin. |
 | Per-shape pictures | `NodePrimitive.picture/stretch`, `native_nodes.own_material` | A shape's picture goes into a private deep copy of its material named `<shape>_picture`; `stretch` = UVs once per face. Note: `animate_uvs` scrolls materials **by name**, so a picture copy of a scrolling texture (e.g. `a_water`) doesn't scroll; use the lane material itself. |
 | Shape textures tile | `hbtools/build.py` (`TILE = 2.0`) | UVs in world units; scaling a shape folds into its size (`Document.set_node_edits`); duplicates of shapes are independent `NodePrimitive`s (`Document.copy_entry`). By Codex + me. |

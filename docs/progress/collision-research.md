@@ -112,3 +112,9 @@ The 150 nodes with the bit cleared comprise 101 mesh nodes and 49 groups. A trav
 | Common `real_pin_sphere_collision` | `05` | `000000` | `0101000001` | — | — | Seven child nodes set to the radius shape by script |
 
 Sprite trees can be authored either way. Sky and skyline meshes can pass the bit test without being reachable by a rolling ball. The tower duplication and Sony prefab kept enabled node flags, and generated primitives inherit those flags from a retail mesh node through [the geometry builder](../../tools/hbtools/build.py).
+
+## Rotated nodes
+
+At `0x44A6F9` the octree builder copies the mesh-local face normal to triangle offset `+0x28`. It stores a transformed normal separately at `+0x38`/`+0x44`. The leaf loop at `0x4178FF` reads the mesh-local normal, applies only the body frame via `0x4164E0`, and passes it to the contact test at `0x4179C0`. A matrix-tilted ramp can therefore present a horizontal contact plane even when its vertices form a slope, letting a fast ball sink into it.
+
+On export the editor bakes rotation and scale into private meshes for edited and added static subtrees. Their world-space vertices stay in place and their mesh-local normals match the slope. Subtrees containing animation or lights retain their transforms.

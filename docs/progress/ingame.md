@@ -92,3 +92,15 @@ Through `NativeBackend.export` + `install_files` on Classic with a `BallSkin` (a
 - First run: the in-play ball (ball_c) was tinted purple by its material's emission colour; skins now zero the
   emission, and the second run showed true white/blue.
 Restored with `restore_files`; every installed `.dat`/`.enc` is byte-identical to the disc.
+
+## Test 11 (2026-12-04): Solid toggle PASS; moving the ball start FAILS
+Through `Document.set_solid` / `set_node_edits`, `NativeBackend.export`, `install_files` on Classic: Tokyo's Sony
+building (`tokyo/8/6`) across the lane at z = 15 with Solid unticked, and `real_ball` moved from z = 39.28 to 25.28.
+- The ball rolled straight through the building and on into the pins: `flags_after[1]` bit 0 is the collision
+  switch (see collision-research.md).
+- The ball started at the usual spot: the opening view matched the default start pixel-for-pixel, although the
+  installed level1.dat has real_ball at z = 25.28. The executable reads node position from matrices[0]
+  (0x44D27D) and CBowlingBall's reset (vtable slot +0x24, 0x41C860) copies the placement node's world position
+  (0x41CA72, flag +0x110 = placement field 5), so something later overrides it (candidates: the regalley_start
+  fly-through camera, the saved start pose at +0x124, ResetBallPins 0x40A1E0). Open; the editor now says so.
+Restored every install; all installed .dat/.enc files are byte-identical to the disc.

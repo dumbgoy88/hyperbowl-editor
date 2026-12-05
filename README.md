@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-04 23:56 EST** · **Solid toggle, better shapes.** Untick **Solid** in Properties and the ball rolls straight
+  through an object (checked in the real game). Shape textures now repeat instead of stretching, scaling a shape
+  resizes it, and duplicated shapes are independent. Lights are labelled and no longer look like boxes, and the
+  ball's start point shows the real ball. Known gap: moving the ball's start point doesn't move it in-game yet.
 - **2026-12-04 23:09 EST** · **Ball skins and two-axis scaling.** **Edit → Ball Skin…** wraps any picture around the
   player's ball: once or twice around, keeping its proportions, with a Turn slider and a preview of your aiming
   view. Checked in the real game: the picture shows upright and in true colours on every lane. The Scale gizmo

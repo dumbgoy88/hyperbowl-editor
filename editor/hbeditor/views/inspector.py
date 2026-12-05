@@ -244,6 +244,13 @@ class Inspector(QScrollArea):
             warning.setWordWrap(True)
             warning.setStyleSheet("color: #f5cd88")
             layout.addWidget(warning)
+        if any(item.label.casefold() == "real_ball" for item in nodes.values()):
+            ball = QLabel("Ball start: moving this point doesn't change where the game starts the ball (checked "
+                          "in-game; the game overrides it). Your edit is saved, but the ball still starts at the "
+                          "lane's usual spot.")
+            ball.setWordWrap(True)
+            ball.setStyleSheet("color: #f5cd88")
+            layout.addWidget(ball)
         states = {self.document.is_solid(key) for key in nodes} - {None}
         if states and not kinds:
             from PySide6.QtWidgets import QCheckBox

@@ -672,14 +672,24 @@ def cleaned(model: Model, max_corners: int = 32) -> Model:
                  [model.materials[m] for m in used], list(model.warnings))
 
 
-def split(model: Model, limit: int = 0xFFF0) -> list[Model]:
-    """Pieces that each fit the engine's u16 mesh indices (positions and distinct UVs, see build.build_mesh)."""
+# Per-mesh sizes the game is known to handle: just under the largest retail meshes (level5 `flattened`: 1,636
+# polygons; level4: 1,824 positions; level3: 5,121 UVs). In-game test 16: a 15,272-polygon fountain as ONE mesh
+# drew screen-filling garbage and the ball fell through; the same model in 11 parts drew correctly and the ball
+# rested on / collided with it. The engine's exact limit is unknown, so imports stay inside the retail range.
+MESH_FACES = 1500
+MESH_POSITIONS = 1800
+MESH_UVS = 5000
+
+
+def split(model: Model, faces: int = MESH_FACES, positions: int = MESH_POSITIONS, uvs: int = MESH_UVS) -> list[Model]:
+    """Pieces no bigger than retail meshes (faces, positions and distinct UVs per mesh; see MESH_*)."""
     pieces: list[Model] = []
     current, remap, uv_keys = None, {}, set()
     for face, uv, material in zip(model.faces, model.uvs, model.face_materials):
         new = {v for v in face if v not in remap}
         keys = {(0., 0.)} if uv is None else {(round(float(a), 6), round(float(b), 6)) for a, b in uv}
-        if current is None or len(remap) + len(new) > limit or len(uv_keys | keys) > limit:
+        if (current is None or len(current.faces) >= faces or len(remap) + len(new) > positions
+                or len(uv_keys | keys) > uvs):
             current, remap, uv_keys = Model(materials=model.materials), {}, set()
             current.positions = []
             pieces.append(current)

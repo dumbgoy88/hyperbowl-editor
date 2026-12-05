@@ -23,11 +23,11 @@ Game: `~/Games/Hyperbowl/play-hyperbowl.sh` (Wine). Installed data that the game
 ## Session 2026-12-04/05: editor features (newest first)
 Everything is committed on `main` and pushed; tests: 125 passed, 1 skipped
 (`HB_DATA=~/Games/Hyperbowl/disc/HyperSrc/Data PYTHONPATH=editor:tools QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest -q`).
-In-game results are logged as tests 10-15 in `docs/progress/ingame.md`.
+In-game results are logged as tests 10-16 in `docs/progress/ingame.md`.
 
 | Feature | Where | Notes |
 |---|---|---|
-| Model import | `hbtools/importers.py` (+ `import_fbx.py`, `import_dae.py`), `native_nodes.NodeImport/import_node`, `views/model_import.py` | OBJ/MTL, glTF/GLB, binary FBX, COLLADA, STL, PLY → `importers.Model` (CCW, v down). Dialog: units (1 game unit ≈ 10 in, `importers.UNITS`), up axis, flip, self-lighting, preview beside a real pin + ball. Stored in the project as `pack_model` bytes (npz, no pickles), already in game units with the base centre at the origin. Materials = copies of a level template (`material_templates`: typical emission, square, full mips) showing the picture × colour; emission raised to `glow` (default 0.4, test 15: 0 renders black). >u16 models split into parts under a copied retail group (mesh nodes can't have children). |
+| Model import | `hbtools/importers.py` (+ `import_fbx.py`, `import_dae.py`), `native_nodes.NodeImport/import_node`, `views/model_import.py` | OBJ/MTL, glTF/GLB, binary FBX, COLLADA, STL, PLY → `importers.Model` (CCW, v down). Dialog: units (1 game unit ≈ 10 in, `importers.UNITS`), up axis, flip, self-lighting, preview beside a real pin + ball. Stored in the project as `pack_model` bytes (npz, no pickles), already in game units with the base centre at the origin. Materials = copies of a level template (`material_templates`: typical emission, square, full mips) showing the picture × colour; emission raised to `glow` (default 0.4, test 15: 0 renders black). Models are split into retail-sized meshes (`importers.MESH_*`: ≤1,500 polygons / 1,800 positions / 5,000 UVs) under a copied retail group (mesh nodes can't have children): one 15k-polygon mesh drew garbage and wasn't solid in-game (test 16). |
 | Scale reference | `hbtools/reference.py`, File → Export Scale Reference | The game's `ball_c` + ten `real_pin` (high LOD) as GLB/OBJ, pins on y=0, head pin at origin, ball at z=+3; look-alikes when no game files are open. |
 | Rotated collision geometry | `native_nodes.bake_rotations`, `hbtools.build.transformed_mesh` | Export bakes static mesh transforms so ball contacts use the slope’s world normal. See `docs/progress/collision-research.md`. |
 | Texture picker | `views/texture_picker.py`, `model/texture_library.py` | Game textures from this lane, common.dat and every other lane, plus `~/Games/Hyperbowl/Textures` (created on first use; `install.sh` makes it) and folders added in the picker (QSettings `textures/folders`). This lane's material → used directly; anything else → PNG picture. Used by shapes and Ball Skin. |
@@ -45,7 +45,7 @@ In-game results are logged as tests 10-15 in `docs/progress/ingame.md`.
 Open items: ball spawn high up needs a platform; the in-game effect of scaling/moving empty points is untested;
 `level_materials` still ignores prefab materials for the old shared "Replace texture" section.
 
-Testing notes: check the game isn't running with `ps -eo comm | grep -E "^(gamescope|wine)"` (pgrep matches
+Testing notes: a test that installs only levelN.dat + script still uses the user's installed `<lane>_start.gaf` (ball start/camera): install the original GAF too (test 16). Check the game isn't running with `ps -eo comm | grep -E "^(gamescope|wine)"` (pgrep matches
 its own command line), and after a test restore only the backup that test created. Launch the editor in its
 own scope (`systemd-run --user --scope ... ./run-editor.sh`) so it outlives the agent session.
 

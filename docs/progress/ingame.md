@@ -141,3 +141,16 @@ winding was not the cause. Three walls side by side with emission 0 / 0.4 / 1.0:
 checker. Imports now default to `NodeImport.glow = 0.4` (Classic's trees use 0.4), adjustable in the dialog and
 Properties. Restored only this test's backups; the user's installed level1.dat / v5-regalleyscene1.enc checksums
 match before.
+
+## Test 16 (2026-12-05): PASS after fix. Big imported meshes must be split to render and collide
+The user's Classic install (most original geometry removed, pins and ball start raised onto an imported
+`WF9Fountain.dae`, 15,272 triangles in one mesh) showed only flat grey (the fountain's colour, 164,162,164) and the
+ball never stood on the fountain. Pristine Classic + the same fountain as one mesh at z=22: screen-filling grey
+garbage, the lane partly drawn, ball lost. Same fountain split into 11 meshes of ≤1,500 polygons / ≤1,800
+positions / ≤5,000 UVs (`importers.split`, the retail per-mesh maxima): drawn correctly, the ball stops against
+its base. The user's own scene with only the fountain swapped for the split version: drawn, pins stand on it, the
+ball rests on it and rolls along it. Collision itself was never missing.
+Pitfall that cost several runs: the user's installed `RegAlley_start.gaf` (ball start moved to z≈3) stays active
+when a test installs only `level1.dat` + script, so test objects at z=12-30 were behind the camera. Install the
+original fly-in GAF with any test that assumes the normal start. Restored only this test's backups; the user's
+level1.dat, v5-regalleyscene1.enc and RegAlley_start.gaf checksums match before.

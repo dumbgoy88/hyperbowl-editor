@@ -337,16 +337,20 @@ def test_cleaned_triangulates_concave_and_non_planar_faces_only():
         assert normal[2] > 0
 
 
-def test_split_fits_u16_indices():
+def test_split_keeps_meshes_retail_sized():
     n = 300
     positions = np.random.default_rng(0).random((n * 3, 3))
     faces = [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(n)]
     model = Model(positions, faces, [None] * n, [0] * n, [ModelMaterial("m")])
-    pieces = split(model, limit=100)
+    pieces = split(model, positions=100)
     assert sum(len(p.faces) for p in pieces) == n
     assert all(len(p.positions) <= 100 for p in pieces)
     first = pieces[1]
     assert np.allclose(first.positions[list(first.faces[0])], positions[[3 * 33, 3 * 33 + 1, 3 * 33 + 2]])
+    assert [len(p.faces) for p in split(model, faces=128)] == [128, 128, 44]
+    shared = Model(np.zeros((3, 3)) + np.arange(3)[:, None] * (1, 0, 0) + (0, 0, 1) * np.arange(3)[:, None] ** 2,
+                   [(0, 1, 2)] * 10, [np.array([(i, 0), (i, 1), (i, 2)], float) for i in range(10)], [0] * 10, [ModelMaterial("m")])
+    assert len(split(shared, uvs=6)) == 5  # 3 distinct UVs per face, so 2 faces per piece
 
 
 def test_pack_model_is_lossless_and_pickle_free():

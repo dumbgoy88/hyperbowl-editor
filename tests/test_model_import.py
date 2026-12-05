@@ -116,10 +116,10 @@ def test_tokyo_templates_follow_the_lanes_lighting(data_dir):
     assert full and texture.width == texture.height and not texture.flags[0]
 
 
-def test_models_over_the_index_limit_become_several_nodes(data_dir):
+def test_big_models_become_retail_sized_parts(data_dir):
     from hbtools import dat
     pack = dat.read_dat(data_dir / "level1.dat", common=data_dir / "common.dat")
-    n = 260
+    n = 90  # 8,100 positions, 7,921 quads: like the 15k-polygon fountain that vanished in one mesh (test 16)
     xs, zs = np.meshgrid(np.arange(n, dtype=float), np.arange(n, dtype=float))
     positions = np.column_stack([xs.ravel() * .05, np.zeros(n * n), zs.ravel() * .05])
     faces = [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1)
@@ -129,7 +129,9 @@ def test_models_over_the_index_limit_become_several_nodes(data_dir):
     [(_, node, _)] = apply_copies(pack, [NodeImport("grid", importers.pack_model(model))], [pack.roots[0].name])
     parts = node.children  # meshes can't have children: the parts sit under a copied retail group
     assert node.mesh is None and node.name == "grid"
-    assert [p.name for p in parts] == ["grid_part1", "grid_part2"] and all(len(p.mesh.positions) <= 0xFFFE for p in parts)
+    assert [p.name for p in parts][:2] == ["grid_part1", "grid_part2"] and len(parts) >= 6
+    assert all(len(p.mesh.positions) <= importers.MESH_POSITIONS and len(p.mesh.polygons) <= importers.MESH_FACES
+               for p in parts)
     assert sum(len(p.mesh.polygons) for p in parts) == len(faces)
     assert dat.parse_dat(pack.to_bytes(), common=pack.common)  # writes and reads back
 

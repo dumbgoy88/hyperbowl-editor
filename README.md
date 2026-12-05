@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-05 15:25 EST** · **Big imported models now work in-game.** A model of thousands of polygons in one
+  piece broke the game's drawing (a grey screen) and the ball fell through it. Imports are now cut into pieces no
+  bigger than the game's own largest meshes; a 15,000-polygon fountain then draws correctly and the ball rolls on
+  it. Re-install a stage that has big imports to get the fix.
 - **2026-12-05 14:42 EST** · **Import 3D models.** **File → Import Model…** (Ctrl+I) brings in models from Blender,
   SketchUp, Maya and others: OBJ (+MTL), glTF/GLB, FBX (binary), COLLADA (.dae), STL and PLY, with their textures and
   colours. Pick the file's units and up axis while a preview shows it next to a real pin and ball. **File → Export

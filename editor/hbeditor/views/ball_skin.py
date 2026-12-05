@@ -5,7 +5,7 @@ import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout,
 )
 
 from ..model.ball_skin import BallSkin, preview_ball
@@ -25,18 +25,32 @@ def picture_png(path: str) -> bytes:
     return out.getvalue()
 
 
+VIEWS = (("While aiming", 0.), ("Rolling", 90.), ("Other side", 180.))
+
+
+def facing(degrees: float) -> np.ndarray:
+    """World matrix that turns the ball's finger-hole side (+z) toward the preview camera (thumbnails.render looks
+    from 35° yaw, 24° above), then spins it by `degrees`."""
+    def yaw(value):
+        a = np.radians(value)
+        return np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    world = np.identity(4)
+    world[:3, :3] = yaw(35.) @ yaw(degrees)
+    return world
+
+
 def preview_strip(common, skin: BallSkin | None) -> QPixmap:
-    """The (skinned) ball from three sides, as it would roll toward the pins."""
+    """The starting ball (with its finger holes) as you see it while aiming, and from two more sides."""
     from ..model.thumbnails import render
     ball = preview_ball(common, skin)
-    strip = QImage(VIEW * 3, VIEW, QImage.Format.Format_ARGB32_Premultiplied)
+    label = 18
+    strip = QImage(VIEW * len(VIEWS), VIEW + label, QImage.Format.Format_ARGB32_Premultiplied)
     strip.fill(Qt.GlobalColor.transparent)
     painter = QPainter(strip)
-    for index, yaw in enumerate((0., 120., 240.)):
-        angle = np.radians(yaw)
-        world = np.identity(4)
-        world[:3, :3] = [[np.cos(angle), 0, np.sin(angle)], [0, 1, 0], [-np.sin(angle), 0, np.cos(angle)]]
-        painter.drawImage(index * VIEW, 0, render(ball, world, VIEW))
+    painter.setPen(Qt.GlobalColor.gray)
+    for index, (name, degrees) in enumerate(VIEWS):
+        painter.drawImage(index * VIEW, 0, render(ball, facing(degrees), VIEW))
+        painter.drawText(index * VIEW, VIEW, VIEW, label, Qt.AlignmentFlag.AlignCenter, name)
     painter.end()
     return QPixmap.fromImage(strip)
 
@@ -49,7 +63,7 @@ class BallSkinDialog(QDialog):
         self.png = skin.png if skin else None
         self.removed = False
         self.preview = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(VIEW * 3, VIEW)
+        self.preview.setMinimumSize(VIEW * len(VIEWS), VIEW + 18)
         choose = QPushButton("Choose Picture…")
         choose.clicked.connect(self.choose)
         self.wrap = QComboBox()
@@ -57,6 +71,13 @@ class BallSkinDialog(QDialog):
             self.wrap.addItem(label, repeats)
         self.wrap.setCurrentIndex(next((i for i, (_, r) in enumerate(WRAPS) if skin and r == skin.repeats), 0))
         self.wrap.currentIndexChanged.connect(self.refresh)
+        self.turn = QSlider(Qt.Orientation.Horizontal)
+        self.turn.setRange(-180, 180)
+        self.turn.setSingleStep(5)
+        self.turn.setPageStep(15)
+        self.turn.setValue(round(skin.turn if skin else BallSkin.turn))
+        self.turn_label = QLabel()
+        self.turn.valueChanged.connect(self.refresh)
         note = QLabel("The picture wraps around all six balls the game lets you pick, keeping its proportions "
                       "(its edges are extended to cover the rest of the ball). The balls are shared by every "
                       "lane, so once installed the skin shows on all of them; Restore puts the originals back.")
@@ -71,16 +92,23 @@ class BallSkinDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(choose)
         row.addWidget(self.wrap, 1)
+        turn_row = QHBoxLayout()
+        turn_row.addWidget(QLabel("Turn"))
+        turn_row.addWidget(self.turn, 1)
+        turn_row.addWidget(self.turn_label)
         layout = QVBoxLayout(self)
         layout.addWidget(self.preview)
         layout.addLayout(row)
+        layout.addLayout(turn_row)
         layout.addWidget(note)
         layout.addWidget(buttons)
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.refresh()
 
     def skin(self) -> BallSkin | None:
-        return None if self.png is None else BallSkin(self.png, int(self.wrap.currentData()))
+        if self.png is None:
+            return None
+        return BallSkin(self.png, int(self.wrap.currentData()), float(self.turn.value()))
 
     def choose(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(self, "Picture for the ball", "",
@@ -104,4 +132,7 @@ class BallSkinDialog(QDialog):
 
     def refresh(self) -> None:
         self.wrap.setEnabled(self.png is not None)
+        self.turn.setEnabled(self.png is not None)
+        value = self.turn.value()
+        self.turn_label.setText("0° on the finger holes" if value == 0 else f"{value:+d}° from the finger holes")
         self.preview.setPixmap(preview_strip(self.common, self.skin()))

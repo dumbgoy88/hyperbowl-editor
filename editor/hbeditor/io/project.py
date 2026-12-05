@@ -44,7 +44,8 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
             {"material": e.material, "png": base64.b64encode(e.png).decode("ascii")} for e in project.texture_edits
         ],
         "ball_skin": None if project.ball_skin is None else {
-            "png": base64.b64encode(project.ball_skin.png).decode("ascii"), "repeats": project.ball_skin.repeats},
+            "png": base64.b64encode(project.ball_skin.png).decode("ascii"), "repeats": project.ball_skin.repeats,
+            "turn": project.ball_skin.turn},
     }
     atomic_write(path, json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
@@ -111,7 +112,7 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
     skin = payload.get("ball_skin")
     try:
         skin = None if skin is None else BallSkin(base64.b64decode(skin["png"], validate=True),
-                                                  int(skin.get("repeats", 2)))
+                                                  int(skin.get("repeats", 2)), float(skin.get("turn", 35.)))
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise ValueError(f"Invalid ball skin in project: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,

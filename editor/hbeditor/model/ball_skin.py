@@ -23,6 +23,9 @@ POLE = .9995  # |dir.y| above this is a pole vertex: its u is undefined, so it t
 class BallSkin:
     png: bytes
     repeats: int = 2  # 2: the whole picture faces you from any side; 1: one picture all the way round
+    # Degrees around the ball from the finger holes, the side facing you while you aim: 0 puts the picture's
+    # centre on the holes, 35 just beside them (fully in view while aiming).
+    turn: float = 35.
 
 
 def ball_meshes(common):
@@ -37,11 +40,12 @@ def ball_meshes(common):
     return result
 
 
-def spherical_uvs(mesh, repeats: int) -> tuple[np.ndarray, list[np.ndarray]]:
+def spherical_uvs(mesh, repeats: int, turn: float = 0.) -> tuple[np.ndarray, list[np.ndarray]]:
     """Per-corner (u, v) for a sphere-like mesh: (all uvs (n, 2), per-polygon uv index arrays).
 
-    u grows around the vertical axis (0..repeats), v runs 0 at the top to 1 at the bottom (image row order).
-    Polygons that straddle the seam get u shifted past `repeats` (textures repeat, so it stays continuous)."""
+    u grows around the vertical axis (`repeats` pictures per turn), v runs 0 at the top to 1 at the bottom (image
+    row order). A picture's centre (u = .5) faces +z, the finger holes' side, turned by `turn` degrees. Polygons
+    that straddle the seam get u shifted by `repeats` (textures repeat, so it stays continuous)."""
     positions = np.asarray(mesh.positions, np.float64)
     centre = (positions.min(0) + positions.max(0)) / 2
     uvs, indices = [], []
@@ -49,13 +53,15 @@ def spherical_uvs(mesh, repeats: int) -> tuple[np.ndarray, list[np.ndarray]]:
         points = positions[polygon.corners["position"]] - centre
         lengths = np.linalg.norm(points, axis=1, keepdims=True)
         directions = points / np.where(lengths > 0, lengths, 1)
-        u = (np.arctan2(directions[:, 0], directions[:, 2]) / (2 * pi) + .5) * repeats
+        angle = np.arctan2(directions[:, 0], directions[:, 2]) - np.radians(turn)
+        u = (angle + pi) % (2 * pi) / (2 * pi) * repeats + .5 - repeats / 2  # the centre +z -> u = .5
         v = np.arccos(np.clip(directions[:, 1], -1, 1)) / pi
         pole = np.abs(directions[:, 1]) > POLE
         rest = ~pole
         if rest.any():
             if np.ptp(u[rest]) > repeats / 2:  # crosses the seam: unwrap the small side
-                u = np.where(rest & (u < repeats / 2), u + repeats, u)
+                middle = (u[rest].min() + u[rest].max()) / 2
+                u = np.where(rest & (u < middle), u + repeats, u)
             u = np.where(pole, u[rest].mean(), u)
         start = len(uvs)
         uvs.extend(zip(u, v))
@@ -93,7 +99,7 @@ def skin_mesh(mesh, skin: BallSkin) -> None:
     from hbtools.dat import Blob
 
     from .native_textures import image_texture
-    uvs, indices = spherical_uvs(mesh, skin.repeats)
+    uvs, indices = spherical_uvs(mesh, skin.repeats, skin.turn)
     mesh.quantized_uvs = Blob.from_quantized(uvs)
     mesh.uv_count = len(uvs)
     for polygon, index in zip(mesh.polygons, indices):
@@ -120,13 +126,15 @@ def apply_ball_skin(common, skin: BallSkin) -> int:
     return len(meshes)
 
 
-def preview_ball(common, skin: BallSkin | None, path: str = "ball_b/0"):
-    """A detached copy of one ball node with the skin applied (for previews; `common` is not changed)."""
+def preview_ball(common, skin: BallSkin | None, root: str = "ball_c"):
+    """A detached copy of one ball with its finger holes and the skin applied (`common` is not changed).
+    ball_c is the ball the game starts you with."""
     import copy
 
     from .native_nodes import clone_node, find
-    twin = clone_node(find(common, path))
-    twin.mesh = copy.deepcopy(twin.mesh)
+    twin = clone_node(find(common, root))
+    sphere = twin.children[0]
+    sphere.mesh = copy.deepcopy(sphere.mesh)
     if skin is not None:
-        skin_mesh(twin.mesh, skin)
+        skin_mesh(sphere.mesh, skin)
     return twin

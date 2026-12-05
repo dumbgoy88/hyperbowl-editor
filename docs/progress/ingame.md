@@ -121,3 +121,12 @@ Same pipeline as test 12, `real_ball` moved up 3 units. Rapid captures: the fly-
 (the eased camera), the ball appears at the raised start for under a second, then gravity drops it onto the lane,
 and play continues normally. The ball is a physics object; a raised start needs something under it to stay up.
 Restored only this test's backup; installed files byte-identical to the disc.
+
+## Test 14 (2026-12-05): PASS. Rotated ramps collide once rotation is baked into the mesh
+The user's Classic install had `box1` (an 8x2x2 shape) tilted 45° about X across the lane. As shipped by the editor
+(rotation in the node matrix), a slow ball stopped against the slope and a fast ball sank into it and stuck; the
+slope also rendered dark. Cause: the octree keeps each triangle's mesh-local face normal for the ball contact
+test (see collision-research.md). Same file with only `box1` passed through `native_nodes.bake_rotations`
+(mesh rotated, node matrix translation-only): the slope renders lit and a fast ball rolls up it and launches
+off the top. Export now bakes edited/added nodes automatically. Restored only this test's backup; the user's
+installed level1.dat is byte-identical to before.

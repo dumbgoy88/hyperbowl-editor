@@ -148,3 +148,26 @@ def test_export_rotated_node(qtbot, pack, target):
     files = backend.export(document.project)
     exported = parse_dat(files["level1.dat"], common=read_dat(DATA / "common.dat"))
     check_baked(exported, expected)
+
+
+def test_custom_pivot_drag_exports_manual_pose(qtbot, pack):
+    from PySide6.QtCore import QPointF
+    from hbeditor.viewport.gizmo import Drag
+    from hbeditor.viewport.widget import GLViewport
+
+    backend = BACKENDS["native"]
+    document = Document(backend.open_stage(DATA, 1))
+    view = GLViewport(document)
+    qtbot.addWidget(view)
+    item, _, _ = towers(pack)
+    selected = next(i for i in view.items if document.node_items().get(i.id) == item)
+    pivot = np.asarray(item.pivot) - [0., 3., 0.]
+    drag = Drag("Rotate", 0, QPointF(10, 0), pivot, 1., (selected,), {})
+    drag.update(QPointF(0, 10), lambda p: QPointF(*((p - pivot)[1:] * 10)), False)
+    view.drag = drag
+    view.commit_drag()
+    assert document.undo.count() == 1
+    manual = NodeEdit(item.path, tuple(pivot + [0, 0, 3]), (90., 0., 0.))
+    apply_edits(pack, ROOTS, [manual])
+    exported = parse_dat(backend.export(document.project)["level1.dat"], common=read_dat(DATA / "common.dat"))
+    check_baked(exported, geometry(pack, item.path))

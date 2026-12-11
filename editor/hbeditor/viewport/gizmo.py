@@ -7,6 +7,7 @@ import numpy as np
 from PySide6.QtCore import QPointF
 
 from ..model.meshes import Instance
+from ..model.native_nodes import pose_matrix
 
 AXES = np.identity(3)
 COLORS = ("#f47872", "#8ed695", "#6cbbff", "#e6edf3")
@@ -88,6 +89,23 @@ def hit_test(paths: dict[int, list[QPointF]], cursor: QPointF) -> int | None:
     return choice
 
 
+def rotate_about(item, pivot, axis, angle):
+    if angle == 0:
+        return item
+    delta = pose_matrix((0, 0, 0), AXES[axis] * angle, (1, 1, 1))[:3, :3]
+    orientation = pose_matrix((0, 0, 0), item.rotation, (1, 1, 1))[:3, :3]
+    r = delta @ orientation
+    # Recover Z-Y-X Euler angles. At a pole X and Z describe the same rotation.
+    horizontal = np.hypot(r[0, 0], r[1, 0])
+    y = atan2(-r[2, 0], horizontal)
+    if horizontal > 1e-9:
+        x, z = atan2(r[2, 1], r[2, 2]), atan2(r[1, 0], r[0, 0])
+    else:
+        x, z = 0., atan2(-r[0, 1], r[1, 1])
+    position = pivot + delta @ (np.asarray(item.position) - pivot)
+    return replace(item, position=tuple(position), rotation=tuple(map(degrees, (x, y, z))))
+
+
 @dataclass
 class Drag:
     mode: str
@@ -100,6 +118,7 @@ class Drag:
     modal: bool = False  # keyboard S: follows the mouse without a button held; click applies, Esc cancels
     factor: float = 1.
 
+    each_origin: bool = False
     axes: np.ndarray = field(default_factory=lambda: AXES)
 
     @property
@@ -143,12 +162,13 @@ class Drag:
             amount = round(amount / step) * step
         self.preview = {}
         for item in self.originals:
-            values = list(getattr(item, self.attribute))
             if self.mode == "Move":
-                values = np.asarray(values) + self.axes[self.axis] * amount
+                position = np.asarray(item.position) + self.axes[self.axis] * amount
+                edited = replace(item, position=tuple(position))
             else:
-                values[self.axis] += amount
-            self.preview[item.id] = replace(item, **{self.attribute: tuple(values)})
+                pivot = np.asarray(item.position) if self.each_origin else self.anchor
+                edited = rotate_about(item, pivot, self.axis, amount)
+            self.preview[item.id] = edited
 
     def scale(self, mouse: QPointF, center: QPointF, project: ProjectPoint, snap: bool) -> None:
         """Multiply scale: by the mouse's distance from the centre (keyboard S), along a handle, or by dragging
@@ -178,4 +198,9 @@ class Drag:
             values = list(item.scale)
             for axis in SCALED[self.axis]:
                 values[axis] = max(.001, values[axis] * factor)
-            self.preview[item.id] = replace(item, scale=tuple(values))
+            position = item.position
+            if not self.each_origin:
+                offset = self.axes @ (np.asarray(position) - self.anchor)
+                offset[list(SCALED[self.axis])] *= factor
+                position = tuple(self.anchor + self.axes.T @ offset)
+            self.preview[item.id] = replace(item, position=position, scale=tuple(values))

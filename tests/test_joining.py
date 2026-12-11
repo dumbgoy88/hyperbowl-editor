@@ -38,3 +38,22 @@ def test_local_axes_use_last_selection_and_drive_move_and_scale(qtbot):
             np.testing.assert_allclose(item.position, [0, 1, 0], atol=1e-9)
         else:
             assert item.scale == (2, 1, 1)
+
+
+def test_each_origin_and_shared_rotation_with_existing_tilt():
+    import numpy as np
+    from PySide6.QtCore import QPointF
+    from hbeditor.model.meshes import Instance
+    from hbeditor.viewport.camera import transform
+    from hbeditor.viewport.gizmo import Drag
+
+    items = (Instance("a", "box", (1, 0, 0), (10, 20, 30)), Instance("b", "box", (-1, 0, 0)))
+    turn = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    for each in (False, True):
+        drag = Drag("Rotate", 2, QPointF(10, 0), np.zeros(3), 1, items, {}, each_origin=each)
+        drag.update(QPointF(0, 10), lambda p: QPointF(*(p[:2] * 10)), False)
+        for original in items:
+            result = drag.preview[original.id]
+            expected = original.position if each else turn @ original.position
+            np.testing.assert_allclose(result.position, expected, atol=1e-9)
+            np.testing.assert_allclose(transform(result)[:3, :3], turn @ transform(original)[:3, :3], atol=1e-9)

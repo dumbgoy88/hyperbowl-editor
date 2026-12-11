@@ -57,6 +57,7 @@ def overlay_text(text: str, color: str, ratio: float) -> QImage:
 class GLViewport(QOpenGLWidget):
     unavailable = Signal(str)
     prefab_dropped = Signal(int, str, str, object)  # scene, node path, label, (x, y, z)
+    pivot_requested = Signal()
     fly_speed_changed = Signal(float)
 
     def __init__(self, document: Document) -> None:
@@ -75,6 +76,9 @@ class GLViewport(QOpenGLWidget):
         self.snap = False
         self.rotation_step = 15
         self.local_axes = False
+        self.pivot_mode = "Selection centre"
+        self.custom_pivot = None
+        self.placing_pivot = False
         self.grid_size = 1.            # grid cell and move-snap step, in world units
         self.grid_extent: float | None = None  # None = fit the open stage
         self.renderer: Renderer | None = None
@@ -109,6 +113,8 @@ class GLViewport(QOpenGLWidget):
         self.camera = Camera()
         self.measure_points.clear()
         self.measure_ball = None
+        self.custom_pivot = None
+        self.placing_pivot = False
         self.hidden_ids.clear()
         self.drag = None
 
@@ -235,6 +241,12 @@ class GLViewport(QOpenGLWidget):
         x, y = clip[:2] / clip[3]
         return QPointF((x + 1) * self.width() / 2, (1 - y) * self.height() / 2)
 
+    def set_pivot_mode(self, mode):
+        self.pivot_mode = mode
+        self.custom_pivot = None
+        self.placing_pivot = False
+        self.cancel_drag()
+
     def axes(self, selected, mode):
         if self.local_axes and mode in ("Move", "Scale"):
             items = {item.id: item for item in selected}
@@ -250,7 +262,7 @@ class GLViewport(QOpenGLWidget):
             return (), np.zeros(3), 0.
         positions = [self.drag.preview.get(item.id, item).position if self.drag else item.position
                      for item in selected]
-        center = np.mean(positions, axis=0)
+        center = self.custom_pivot if self.custom_pivot is not None else np.mean(positions, axis=0)
         distance = np.linalg.norm(center - self.camera.eye)
         size = 2 * max(.10, distance) * tan(radians(FOV / 2)) * 64 / max(1, self.height())
         return selected, center, size
@@ -259,6 +271,13 @@ class GLViewport(QOpenGLWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         ratio = self.devicePixelRatioF()
+        if self.custom_pivot is not None:
+            point = self.project(self.custom_pivot, matrix)
+            if point is not None:
+                painter.setPen(QPen(QColor("#ffd45a"), 2))
+                painter.drawEllipse(point, 7, 7)
+        if self.placing_pivot:
+            painter.drawImage(QPointF(14, 58), overlay_text("Click to place pivot · Esc clears", "#ffd45a", ratio))
         if self.hidden_ids:
             label = overlay_text(f"{len(self.hidden_ids)} hidden", "#b8c9d8", ratio)
             painter.drawImage(QPointF(14, self.height() - 32), label)
@@ -365,6 +384,14 @@ class GLViewport(QOpenGLWidget):
         elif event.button() == BUTTON.LeftButton and event.modifiers() & MOD.AltModifier:
             self.navigation = "Orbit"
         elif event.button() == BUTTON.LeftButton:
+            if self.placing_pivot:
+                from .raycast import cast
+                hit = cast(self.document, self.visible_items(), *self.ray(event.position()))
+                if hit is not None:
+                    self.custom_pivot = hit[0]
+                    self.placing_pivot = False
+                    self.update()
+                return
             if self.tool == "Measure":
                 from .raycast import cast
                 hit = cast(self.document, self.visible_items(), *self.ray(event.position()))
@@ -381,7 +408,7 @@ class GLViewport(QOpenGLWidget):
                 axis = hit_test(paths, event.position())
                 if axis is not None:
                     self.drag = Drag(self.tool, axis, event.position(), center, size, selected, {},
-                                     axes=self.axes(selected, self.tool))
+                                     each_origin=self.pivot_mode == "Each origin", axes=self.axes(selected, self.tool))
                     return
             pick = self.pick(event.position())
             current = {pick} if pick else set()
@@ -433,7 +460,7 @@ class GLViewport(QOpenGLWidget):
             return False
         cursor = QPointF(self.mapFromGlobal(QCursor.pos()))
         self.drag = Drag("Scale", UNIFORM, cursor, center, size, selected, {}, modal=True,
-                         axes=self.axes(selected, "Scale"))
+                         each_origin=self.pivot_mode == "Each origin", axes=self.axes(selected, "Scale"))
         self.update()
         return True
 
@@ -453,9 +480,11 @@ class GLViewport(QOpenGLWidget):
                 item = drag.preview.get(record.id)
                 if item is None:
                     continue
-                field, offset, _ = next(p for p in record.parameters()
-                                        if p[0].name.lower() == drag.attribute)
-                edited = record.with_value(field, offset, getattr(item, drag.attribute))
+                edited = record
+                for field, offset, _ in record.parameters():
+                    name = field.name.lower()
+                    if name in (drag.attribute, "position"):
+                        edited = edited.with_value(field, offset, getattr(item, name))
                 if edited != record:
                     edits[record.id] = edited
             if edits:
@@ -493,6 +522,15 @@ class GLViewport(QOpenGLWidget):
     def keyPressEvent(self, event) -> None:
         if self.navigation == "Fly" and event.key() in FLY_KEYS:
             self.keys.add(event.key())
+        elif event.key() == KEY.Key_P and not event.modifiers() and not self.navigation and not self.drag:
+            self.pivot_requested.emit()
+            self.pivot_mode = "Custom point"
+            self.placing_pivot = True
+            self.update()
+        elif event.key() == KEY.Key_Escape and self.placing_pivot:
+            self.custom_pivot = None
+            self.placing_pivot = False
+            self.update()
         elif event.key() == KEY.Key_Escape and self.tool == "Measure":
             self.measure_points.clear()
             self.update()

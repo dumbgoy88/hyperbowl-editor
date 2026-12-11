@@ -17,7 +17,7 @@ def world_triangles(document, items, exclude=frozenset()):
             yield item.id, points[np.asarray(mesh.indices).reshape(-1, 3)]
 
 
-def intersect(origin, direction, triangles: np.ndarray) -> tuple[float, int] | None:
+def intersect(origin, direction, triangles: np.ndarray, edge_tolerance=0.) -> tuple[float, int] | None:
     """Nearest positive hit distance (in units of `direction`) and triangle index, Möller–Trumbore."""
     a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
     e1, e2 = b - a, c - a
@@ -31,7 +31,7 @@ def intersect(origin, direction, triangles: np.ndarray) -> tuple[float, int] | N
     q = np.cross(s, e1)
     v = (q @ direction) * inv
     t = np.einsum("ij,ij->i", e2, q) * inv
-    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1e-6)
+    hit = ok & (u >= -edge_tolerance) & (v >= -edge_tolerance) & (u + v <= 1 + edge_tolerance) & (t > 1e-6)
     if not hit.any():
         return None
     index = int(np.argmin(np.where(hit, t, np.inf)))
@@ -89,3 +89,48 @@ def drop_offsets(document, items, keys) -> dict:
         if floor is not None and abs(floor - lo[1]) > 1e-6:
             offsets[key] = (0., floor - float(lo[1]), 0.)
     return offsets
+
+
+class VertexPicker:
+    """Projected vertices and ray-test geometry for a fixed camera and set of instances."""
+    def __init__(self, document, items, matrix, width, height, eye):
+        self.eye = np.asarray(eye)
+        self.surfaces = []
+        vertices, pixels = [], []
+        for item in items:
+            pose = transform(item)
+            for mesh in document.provider.meshes(item.model):
+                if not len(mesh.indices):
+                    continue
+                points = mesh.positions @ pose[:3, :3].T + pose[:3, 3]
+                faces = np.asarray(mesh.indices).reshape(-1, 3)
+                self.surfaces.append((points.min(0), points.max(0), points[faces]))
+                points = np.unique(points[np.unique(faces)], axis=0)
+                clip = points @ matrix[:, :3].T + matrix[:, 3]
+                valid = (clip[:, 3] > .01) & (abs(clip[:, 2]) <= clip[:, 3])
+                ndc = clip[valid, :2] / clip[valid, 3, None]
+                vertices.append(points[valid])
+                pixels.append((ndc * [1, -1] + 1) * [width / 2, height / 2])
+        self.vertices = np.concatenate(vertices) if vertices else np.empty((0, 3))
+        self.pixels = np.concatenate(pixels) if pixels else np.empty((0, 2))
+
+    def visible(self, vertex):
+        # Cast through the candidate itself. A mouse ray can miss a thin edge by one pixel.
+        direction = vertex - self.eye
+        for low, high, triangles in self.surfaces:
+            if np.any(np.maximum(self.eye, vertex) < low) or np.any(np.minimum(self.eye, vertex) > high):
+                continue
+            hit = intersect(self.eye, direction, triangles, edge_tolerance=1e-9)
+            if hit and hit[0] < 1 - 1e-7:
+                return False
+        return True
+
+    def nearest(self, point, radius=12.):
+        delta = self.pixels - [point.x(), point.y()]
+        distances = np.einsum("ij,ij->i", delta, delta)
+        ids = np.flatnonzero(distances <= radius ** 2)
+        depths = np.linalg.norm(self.vertices[ids] - self.eye, axis=1)
+        for i in ids[np.lexsort((depths, distances[ids]))]:
+            if self.visible(self.vertices[i]):
+                return self.vertices[i]
+        return None

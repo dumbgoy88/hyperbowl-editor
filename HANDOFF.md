@@ -7,6 +7,12 @@ If you're picking this up (new Claude session, Codex, or a human): read this fil
 then `git log --oneline`. Everything needed is in the repo. Game data is NOT committed (`research/` is gitignored)
 and is re-creatable with the commands below.
 
+## Joining pieces exactly (2026-12-10)
+
+Move supports V-drag vertex matching. L toggles local Move and Scale handles. P places a session-only pivot,
+with V for vertex placement. The rotation increment beside Grid persists in QSettings. See the
+[implementation and verification log](docs/progress/qol-snap-pivot.md).
+
 ## Editor quick wins (2026-12-10)
 
 View → Undo History navigates the document stack. Camera bookmarks are undoable project edits (slots 1–9).

@@ -11,7 +11,7 @@ from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtWidgets import QApplication, QLabel, QStackedLayout, QWidget
 
 from ..commands.document import Document
-from ..model.native_nodes import NodeEdit
+from ..model.native_nodes import NodeEdit, pose_matrix
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
 from .gizmo import AXES, COLORS, PLANES, SCALED, UNIFORM, Drag, handle_color, handles, hit_test
@@ -87,6 +87,7 @@ class GLViewport(QOpenGLWidget):
         self.drag: Drag | None = None
         self.previous = QPointF()
         self.navigation = ""
+        self.vertex_cache = {}
         self.keys: set[int] = set()
         self.fly_timer = QTimer(self, interval=16)
         self.fly_timer.timeout.connect(self.fly_step)
@@ -119,6 +120,7 @@ class GLViewport(QOpenGLWidget):
         self.drag = None
 
     def refresh(self) -> None:
+        self.vertex_cache.clear()
         self.items = self.document.instances()
         self.hidden_ids.intersection_update(item.id for item in self.items)
         self.drag = None
@@ -251,26 +253,56 @@ class GLViewport(QOpenGLWidget):
         if self.local_axes and mode in ("Move", "Scale"):
             items = {item.id: item for item in selected}
             active = next(items[key] for key in reversed(self.document.selection_order) if key in items)
-            from ..model.native_nodes import pose_matrix
             return pose_matrix((0, 0, 0), active.rotation, (1, 1, 1))[:3, :3].T
         return AXES
 
-    def gizmo(self) -> tuple[tuple[Instance, ...], np.ndarray, float]:
+    def gizmo(self, mode=None) -> tuple[tuple[Instance, ...], np.ndarray, float]:
         selected = tuple(item for item in self.visible_items()
                          if item.id in self.document.selection and item.transformable)
         if self.tool == "Measure" or not selected:
             return (), np.zeros(3), 0.
         positions = [self.drag.preview.get(item.id, item).position if self.drag else item.position
                      for item in selected]
-        center = self.custom_pivot if self.custom_pivot is not None else np.mean(positions, axis=0)
+        use_custom = self.custom_pivot is not None and (mode or self.tool) in ("Rotate", "Scale")
+        center = self.custom_pivot if use_custom else np.mean(positions, axis=0)
         distance = np.linalg.norm(center - self.camera.eye)
         size = 2 * max(.10, distance) * tan(radians(FOV / 2)) * 64 / max(1, self.height())
         return selected, center, size
+
+    def vertex_at(self, point, group, radius=12.):
+        from .raycast import VertexPicker
+        items = tuple(i for i in self.visible_items()
+                      if group == "all"
+                      or group == "source" and i.transformable and i.id in self.document.selection
+                      or group == "target" and i.id not in self.document.selection)
+        matrix = self.view_matrix()
+        key = (matrix.tobytes(), self.width(), self.height(), tuple(i.id for i in items))
+        cached = self.vertex_cache.get(group)
+        if cached is None or cached[0] != key:
+            picker = VertexPicker(self.document, items, matrix, self.width(), self.height(), self.camera.eye)
+            self.vertex_cache[group] = (key, picker)
+        return self.vertex_cache[group][1].nearest(point, radius)
 
     def paint_overlay(self, matrix: np.ndarray) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         ratio = self.devicePixelRatioF()
+        markers = []
+        if self.drag and self.drag.source_vertex is not None:
+            target = self.drag.target_vertex
+            markers.append((self.drag.source_vertex if target is None else target, "#61efff", 7))
+            if target is not None:
+                markers.append((target, "#ffbc46", 4))
+        elif KEY.Key_V in self.keys and (self.placing_pivot or self.tool == "Move"):
+            vertex = self.vertex_at(self.previous, "all" if self.placing_pivot else "source")
+            if vertex is not None:
+                markers.append((vertex, "#61efff", 7))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for vertex, color, radius in markers:
+            pixel = self.project(vertex, matrix)
+            if pixel is not None:
+                painter.setPen(QPen(QColor(color), 2))
+                painter.drawEllipse(pixel, radius, radius)
         if self.custom_pivot is not None:
             point = self.project(self.custom_pivot, matrix)
             if point is not None:
@@ -284,7 +316,7 @@ class GLViewport(QOpenGLWidget):
         if not self.document.provider.names():
             reason = getattr(self.document.provider, "reason", "No models in pack")
             painter.drawImage(QPointF(14, 12), overlay_text(reason, "#b8c9d8", ratio))
-        selected, center, size = self.gizmo()
+        selected, center, size = self.gizmo(self.drag.mode if self.drag else self.tool)
         if selected:
             mode = "Scale" if self.drag and self.drag.mode == "Scale" else self.tool
             paths = handles(center, size, mode, lambda p: self.project(p, matrix), self.axes(selected, mode))
@@ -386,9 +418,13 @@ class GLViewport(QOpenGLWidget):
         elif event.button() == BUTTON.LeftButton:
             if self.placing_pivot:
                 from .raycast import cast
-                hit = cast(self.document, self.visible_items(), *self.ray(event.position()))
-                if hit is not None:
-                    self.custom_pivot = hit[0]
+                if KEY.Key_V in self.keys:
+                    point = self.vertex_at(event.position(), "all")
+                else:
+                    hit = cast(self.document, self.visible_items(), *self.ray(event.position()))
+                    point = hit[0] if hit is not None else None
+                if point is not None:
+                    self.custom_pivot = point
                     self.placing_pivot = False
                     self.update()
                 return
@@ -403,12 +439,20 @@ class GLViewport(QOpenGLWidget):
                 return
             selected, center, size = self.gizmo()
             if selected:
+                if self.tool == "Move" and KEY.Key_V in self.keys:
+                    source = self.vertex_at(event.position(), "source", np.inf)
+                    if source is not None:
+                        self.drag = Drag("Move", -1, event.position(), center, size, selected, {}, source_vertex=source)
+                        self.update()
+                    return
                 matrix = self.view_matrix()
-                paths = handles(center, size, self.tool, lambda p: self.project(p, matrix), self.axes(selected, self.tool))
+                axes = self.axes(selected, self.tool)
+                paths = handles(center, size, self.tool, lambda p: self.project(p, matrix), axes)
                 axis = hit_test(paths, event.position())
                 if axis is not None:
                     self.drag = Drag(self.tool, axis, event.position(), center, size, selected, {},
-                                     each_origin=self.pivot_mode == "Each origin", axes=self.axes(selected, self.tool))
+                                     custom_anchor=self.custom_pivot is not None,
+                                     each_origin=self.pivot_mode == "Each origin", axes=axes)
                     return
             pick = self.pick(event.position())
             current = {pick} if pick else set()
@@ -424,6 +468,10 @@ class GLViewport(QOpenGLWidget):
         point = point if point is not None else QPointF(self.mapFromGlobal(QCursor.pos()))
         if snap is None:
             snap = self.snap or bool(QApplication.keyboardModifiers() & MOD.ShiftModifier)
+        if self.drag.source_vertex is not None:
+            self.drag.snap_vertex(self.vertex_at(point, "target"))
+            self.update()
+            return
         matrix = self.view_matrix()
         self.drag.update(point, lambda p: self.project(p, matrix), snap, self.grid_size, self.rotation_step)
         self.update()
@@ -438,12 +486,14 @@ class GLViewport(QOpenGLWidget):
             self.camera.pan(delta.x(), delta.y(), self.height())
         elif self.navigation:
             self.camera.turn(delta.x(), delta.y(), self.navigation == "Fly")
-        else:
+        elif KEY.Key_V not in self.keys:
             return
         self.update()
 
     def mouseReleaseEvent(self, event) -> None:
         if self.drag and not self.drag.modal and event.button() == BUTTON.LeftButton:
+            if self.drag.source_vertex is not None:
+                self.refresh_drag(event.position())
             self.commit_drag()
         end = {"Orbit": BUTTON.LeftButton, "Pan": BUTTON.MiddleButton, "Fly": BUTTON.RightButton}
         if end.get(self.navigation) == event.button():
@@ -455,11 +505,12 @@ class GLViewport(QOpenGLWidget):
 
     def start_modal_scale(self) -> bool:
         """Keyboard S: scale the selection by moving the mouse toward or away from it."""
-        selected, center, size = self.gizmo()
+        selected, center, size = self.gizmo("Scale")
         if not selected:
             return False
         cursor = QPointF(self.mapFromGlobal(QCursor.pos()))
         self.drag = Drag("Scale", UNIFORM, cursor, center, size, selected, {}, modal=True,
+                         custom_anchor=self.custom_pivot is not None,
                          each_origin=self.pivot_mode == "Each origin", axes=self.axes(selected, "Scale"))
         self.update()
         return True
@@ -472,9 +523,6 @@ class GLViewport(QOpenGLWidget):
                 nodes[key].path: NodeEdit(nodes[key].path, item.position, item.rotation, item.scale)
                 for key, item in drag.preview.items() if key in nodes
             }
-            if node_edits:
-                self.document.set_node_edits(node_edits, f"{drag.mode} selection")
-                self.update()
             edits = {}
             for record in self.document.stage.records:
                 item = drag.preview.get(record.id)
@@ -487,8 +535,17 @@ class GLViewport(QOpenGLWidget):
                         edited = edited.with_value(field, offset, getattr(item, name))
                 if edited != record:
                     edits[record.id] = edited
-            if edits:
-                self.document.change(self.document.stage.update(edits), f"{drag.mode} selection")
+            label = f"{drag.mode} selection"
+            if node_edits and edits:
+                self.document.undo.beginMacro(label)
+            try:
+                if node_edits:
+                    self.document.set_node_edits(node_edits, label)
+                if edits:
+                    self.document.change(self.document.stage.update(edits), label)
+            finally:
+                if node_edits and edits:
+                    self.document.undo.endMacro()
             self.update()
 
     def stop_navigation(self) -> None:
@@ -522,6 +579,9 @@ class GLViewport(QOpenGLWidget):
     def keyPressEvent(self, event) -> None:
         if self.navigation == "Fly" and event.key() in FLY_KEYS:
             self.keys.add(event.key())
+        elif event.key() == KEY.Key_V and not event.modifiers() and not self.navigation:
+            self.keys.add(KEY.Key_V)
+            self.update()
         elif event.key() == KEY.Key_P and not event.modifiers() and not self.navigation and not self.drag:
             self.pivot_requested.emit()
             self.pivot_mode = "Custom point"
@@ -553,6 +613,8 @@ class GLViewport(QOpenGLWidget):
     def keyReleaseEvent(self, event) -> None:
         if not event.isAutoRepeat():
             self.keys.discard(event.key())
+            if event.key() == KEY.Key_V:
+                self.update()
         super().keyReleaseEvent(event)
 
     def fly_step(self) -> None:

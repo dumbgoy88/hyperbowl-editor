@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-10 22:50 EST** · **Join pieces exactly.** Snap corners together, move along a tilted piece’s local axes,
+  choose a rotation increment, or rotate and scale around a picked hinge.
+
 - **2026-12-10 22:42 EST** · **Four editor tools.** Jump between edits in Undo History, save named camera views,
   measure clearance and grade between surfaces, and check the drop below the ball start in Problems.
 
@@ -181,6 +184,12 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
    **Game → Restore Originals** puts everything back.
 
+With **Move** active, hold **V** as you start a left drag on the selection or its gizmo. Release over another
+piece’s vertex to join the two marked corners. **L** toggles local axes for Move and Scale. The angle beside
+**Grid** sets the rotation increment for **Snap** or **Shift**. Choose **Selection centre** or **Each origin**
+in the pivot menu, or press **P** and click a surface for a custom pivot. Hold **V** during that click to pick a
+vertex. To clear the point, change pivot modes or press **P**, then **Esc**.
+
 **M** activates Measure. Click two surfaces and press Esc to clear the ruler.
 
 In the viewport, Ctrl+Alt+1–9 saves a camera bookmark and Alt+1–9 recalls it.
@@ -191,6 +200,8 @@ Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work i
 autosaved every 90 seconds, and the editor offers to recover it after a crash.
 
 ### What you can do
+
+- **Fit track sections together.** Match a pair of vertices, move along the active piece’s axes, or tilt a ramp around its entry edge in repeatable angular increments.
 
 - **Save named camera views.** View → Bookmarks lets you recall, rename or delete views stored with the project.
 - **Measure clearances and grades.** Read distance in units, inches and ball diameters, plus rise, run and slope. The ruler identifies the ball model or fallback scale reference.

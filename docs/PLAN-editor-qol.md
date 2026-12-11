@@ -11,7 +11,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 ## Order of work
 
 1. **Quick wins (done):** ruler and grade gauge · camera bookmarks · undo history panel · spawn check.
-2. **Joining pieces exactly (next):** vertex snap · local axes and a movable pivot.
+2. **Joining pieces exactly (done):** vertex snap · local axes and a movable pivot · rotation snap angle.
 3. **Spline track and rail tool**, starting with one S-bend tested in the real game (see the risks below).
 4. The rest, roughly by payoff per effort.
 
@@ -34,7 +34,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 | Idea | What it does | Effort | Status |
 |---|---|---|---|
 | **Ruler and grade gauge** (both) | Click two points: distance, rise, slope, and clearance in ball widths ("1.2 balls wide"). | S | Done |
-| **Vertex snap** (both) | Snap a ramp's corner exactly onto a platform's edge. | M | Next |
+| **Vertex snap** (both) | Snap a ramp's corner exactly onto a platform's edge. | M | Done |
 | **Local axes and movable pivot** (both) | Move along a piece's own axes; rotate around a chosen hinge point, e.g. a ramp's entry edge. | M | Done |
 | Rotation snap angle setting | Choose the rotation snap step (default 15°). | S | Done |
 | Box select, select similar, select by name (both) | Drag a rectangle; select everything with the same model or material. | M | Idea |

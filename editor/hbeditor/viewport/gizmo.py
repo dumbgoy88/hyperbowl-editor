@@ -118,6 +118,9 @@ class Drag:
     modal: bool = False  # keyboard S: follows the mouse without a button held; click applies, Esc cancels
     factor: float = 1.
 
+    source_vertex: np.ndarray | None = None
+    target_vertex: np.ndarray | None = None
+    custom_anchor: bool = False
     each_origin: bool = False
     axes: np.ndarray = field(default_factory=lambda: AXES)
 
@@ -170,6 +173,14 @@ class Drag:
                 edited = rotate_about(item, pivot, self.axis, amount)
             self.preview[item.id] = edited
 
+    def snap_vertex(self, target):
+        self.target_vertex = target
+        self.preview.clear()
+        if target is not None:
+            offset = target - self.source_vertex
+            for item in self.originals:
+                self.preview[item.id] = replace(item, position=tuple(item.position + offset))
+
     def scale(self, mouse: QPointF, center: QPointF, project: ProjectPoint, snap: bool) -> None:
         """Multiply scale: by the mouse's distance from the centre (keyboard S), along a handle, or by dragging
         the centre square (right/up grows, left/down shrinks)."""
@@ -199,7 +210,14 @@ class Drag:
             for axis in SCALED[self.axis]:
                 values[axis] = max(.001, values[axis] * factor)
             position = item.position
-            if not self.each_origin:
+            if self.custom_anchor:
+                # NodeEdit stores scale in the mesh's own basis. Apply that same stretch
+                # to its offset so a picked hinge stays fixed even on a tilted piece.
+                rotation = pose_matrix((0, 0, 0), item.rotation, (1, 1, 1))[:3, :3]
+                offset = rotation.T @ (np.asarray(position) - self.anchor)
+                ratios = np.divide(values, item.scale, out=np.ones(3), where=np.asarray(item.scale) != 0)
+                position = tuple(self.anchor + rotation @ (offset * ratios))
+            elif not self.each_origin:
                 offset = self.axes @ (np.asarray(position) - self.anchor)
                 offset[list(SCALED[self.axis])] *= factor
                 position = tuple(self.anchor + self.axes.T @ offset)

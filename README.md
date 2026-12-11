@@ -10,7 +10,7 @@ minute later.
 
 ## Latest updates
 
-- **2026-12-10 22:26 EST** · **Portable Linux editor.** Build one x86-64 AppImage and run it on another desktop without installing Python or Qt. See [Linux AppImage](#linux-appimage).
+- **2026-12-10 22:26 EST** · **Portable Linux editor.** [Download the AppImage](https://github.com/dumbgoy88/hyperbowl-editor/releases/latest): one file, no Python or Qt install needed. See [Linux AppImage](#linux-appimage).
 - **2026-12-05 15:25 EST** · **Big imported models now work in-game.** A model of thousands of polygons in one
   piece broke the game's drawing (a grey screen) and the ball fell through it. Imports are now cut into pieces no
   bigger than the game's own largest meshes; a 15,000-polygon fountain then draws correctly and the ball rolls on
@@ -214,7 +214,10 @@ The 3D view needs OpenGL 3.3 (any GPU from the last decade). Without it, the scr
 
 ### Linux AppImage
 
-On x86-64 Linux, build from the repository root with Bash, Python 3, curl and GNU core utilities.
+**Download:** grab `HyperBowl_Editor-x86_64.AppImage` from the
+[latest release](https://github.com/dumbgoy88/hyperbowl-editor/releases/latest), `chmod +x` it, and run it.
+
+To build it yourself on x86-64 Linux, build from the repository root with Bash, Python 3, curl and GNU core utilities.
 The first build downloads checksum-pinned tools and wheels. Later builds reuse `.appimage-cache/`.
 
 ```sh

@@ -10,6 +10,7 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-10 22:26 EST** · **Portable Linux editor.** Build one x86-64 AppImage and run it on another desktop without installing Python or Qt. See [Linux AppImage](#linux-appimage).
 - **2026-12-05 15:25 EST** · **Big imported models now work in-game.** A model of thousands of polygons in one
   piece broke the game's drawing (a grey screen) and the ball fell through it. Imports are now cut into pieces no
   bigger than the game's own largest meshes; a 15,000-polygon fountain then draws correctly and the ball rolls on
@@ -210,6 +211,21 @@ Everything below was checked in the real game, not just in the editor ([test log
 The 3D view needs OpenGL 3.3 (any GPU from the last decade). Without it, the script, Outliner and Properties still work.
 
 ---
+
+### Linux AppImage
+
+On x86-64 Linux, build from the repository root with Bash, Python 3, curl and GNU core utilities.
+The first build downloads checksum-pinned tools and wheels. Later builds reuse `.appimage-cache/`.
+
+```sh
+./tools/linux/build-appimage.sh
+./dist/HyperBowl_Editor-x86_64.AppImage
+```
+
+Copy the AppImage to another x86-64 Linux desktop with glibc 2.28 or newer, X11 or Wayland,
+and host graphics drivers. If needed, give the file execute permission with `chmod +x`.
+Use `--appimage-extract-and-run` on systems without FUSE. The portable editor reads the game
+folder saved by `install.sh`, or you can set `HB_GAME_ROOT` to the game folder.
 
 ## What's planned
 

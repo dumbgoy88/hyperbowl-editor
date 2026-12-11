@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+appdir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+export APPDIR="$appdir"
+source "$appdir/game-root.sh"
+exec "$appdir/opt/python3.12/bin/python3.12" -IB -m hbeditor "$@"

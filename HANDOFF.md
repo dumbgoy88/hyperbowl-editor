@@ -7,6 +7,10 @@ If you're picking this up (new Claude session, Codex, or a human): read this fil
 then `git log --oneline`. Everything needed is in the repo. Game data is NOT committed (`research/` is gitignored)
 and is re-creatable with the commands below.
 
+## Portable Linux editor
+
+Run `./tools/linux/build-appimage.sh` for the x86-64 AppImage. The pinned Python release, packager and runtime asset IDs are in that script. Wheel URLs and hashes are in `tools/linux/appimage-wheels.lock`. When adding a Qt module or plugin, update the build allowlists and check both X11 and Wayland. Verification details are in [the AppImage progress log](docs/progress/appimage.md).
+
 ## Setup
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest

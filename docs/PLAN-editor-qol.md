@@ -57,7 +57,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 | Idea | What it does | Effort | Status |
 |---|---|---|---|
 | **Spawn check** (both) | Before launching: is there solid ground under the ball start, and how far down? Shown in the Problems list; click to select. | S | In progress |
-| **Undo history panel** | Click any earlier step to go back to it. | S | In progress |
+| **Undo history panel** | Click any earlier step to go back to it. | S | Done |
 | Play from here | Test a late jump without bowling the whole lane first. | M | Idea |
 | Quick re-install key (F5) | Reinstall and relaunch in one key press. | M | Idea |
 | Size report (both) | Triangle and mesh counts, biggest pieces first. Retail sizes are a guide; the real limits aren't known yet. | M | Idea |

@@ -6,7 +6,7 @@ from PySide6.QtCore import QSettings, QTimer, Qt, Slot
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDockWidget, QDoubleSpinBox, QLabel, QListWidget, QListWidgetItem,
-    QMainWindow, QPlainTextEdit, QTabWidget, QToolBar,
+    QMainWindow, QPlainTextEdit, QTabWidget, QToolBar, QUndoView,
 )
 
 from ..commands.document import Document
@@ -66,6 +66,9 @@ class MainWindow(QMainWindow):
         right.raise_()
         script = self.dock("Stage Script", self.script, AREA.BottomDockWidgetArea)
         problems = self.dock("Activity", self.activity, AREA.BottomDockWidgetArea)
+        history = QUndoView(self.document.undo)
+        history.setEmptyLabel("Initial state")
+        self.dock("Undo History", history, AREA.RightDockWidgetArea).hide()
         self.script_dock = script
         self.splitDockWidget(left, assets, Qt.Orientation.Vertical)
         self.tabifyDockWidget(assets, prefabs)

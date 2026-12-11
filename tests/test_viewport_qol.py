@@ -173,3 +173,18 @@ def test_fly_speed(qtbot, monkeypatch, document):
     view.navigation = ""
     view.wheelEvent(wheel(1))  # otherwise it still zooms
     assert view.camera.distance < 500.
+
+
+def test_history_navigation(qtbot):
+    from PySide6.QtWidgets import QUndoView
+    window = MainWindow()
+    qtbot.addWidget(window)
+    history = window.findChild(QUndoView)
+    doc = window.document
+    original = doc.stage.text
+    doc.script(original + "; history test\n")
+    assert history.stack() == doc.undo
+    history.setCurrentIndex(history.model().index(0, 0))
+    assert doc.stage.text == original
+    history.setCurrentIndex(history.model().index(1, 0))
+    assert doc.stage.text.endswith("; history test\n")

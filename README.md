@@ -178,12 +178,16 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
    **Game → Restore Originals** puts everything back.
 
+Open **View → Undo History** and click a row to jump to that edit.
+
 Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file. Unsaved work is
 autosaved every 90 seconds, and the editor offers to recover it after a crash.
 
 ### What you can do
 
-Everything below was checked in the real game, not just in the editor ([test log](docs/progress/ingame.md)).
+- **Review edit history.** The Undo History dock lists undoable commands in order.
+
+Game-tested editing features ([test log](docs/progress/ingame.md)):
 
 - **Move level geometry.** The Outliner's *Level geometry* group lists the lane's parts (towers, lane, walls, pin
   rack…). Click one, or click it in the 3D view, and use the Move/Rotate/Scale handles, or type values in

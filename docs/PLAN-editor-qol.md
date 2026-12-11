@@ -35,7 +35,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 |---|---|---|---|
 | **Ruler and grade gauge** (both) | Click two points: distance, rise, slope, and clearance in ball widths ("1.2 balls wide"). | S | Done |
 | **Vertex snap** (both) | Snap a ramp's corner exactly onto a platform's edge. | M | Next |
-| **Local axes and movable pivot** (both) | Move along a piece's own axes; rotate around a chosen hinge point, e.g. a ramp's entry edge. | M | Next |
+| **Local axes and movable pivot** (both) | Move along a piece's own axes; rotate around a chosen hinge point, e.g. a ramp's entry edge. | M | Local axes done, pivot next |
 | Rotation snap angle setting | Choose the rotation snap step (default 15°). | S | Done |
 | Box select, select similar, select by name (both) | Drag a rectangle; select everything with the same model or material. | M | Idea |
 | Align and distribute | Line up selected items or space them evenly. | S | Idea |

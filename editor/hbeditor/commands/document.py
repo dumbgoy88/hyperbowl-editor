@@ -55,6 +55,7 @@ class Document(QObject):
         super().__init__(parent)
         self.project = project
         self.selection: set[str] = set()
+        self.selection_order = []
         self.undo = QUndoStack(self)
         self.provider = self.backend.mesh_provider(project)
         self.sync_textures()
@@ -71,6 +72,7 @@ class Document(QObject):
         provider = BACKENDS[project.backend].mesh_provider(project)
         self.project = project
         self.selection = set()
+        self.selection_order.clear()
         self.provider = provider
         self.sync_textures()
         self.undo.clear()
@@ -78,9 +80,14 @@ class Document(QObject):
         self.changed.emit()
         self.selection_changed.emit()
 
+    def _set_selection(self, ids):
+        self.selection_order = [key for key in self.selection_order if key in ids]
+        self.selection_order.extend(sorted(ids - self.selection))
+        self.selection = set(ids)
+
     def select(self, ids: set[str]) -> None:
         if self.selection != ids:
-            self.selection = set(ids)
+            self._set_selection(ids)
             self.selection_changed.emit()
 
     def apply(self, project: Project, selected: set[str]) -> None:
@@ -88,7 +95,7 @@ class Document(QObject):
         self.sync_textures()
         next_selection = selected & self.selectable_ids()
         selection_changed = self.selection != next_selection
-        self.selection = next_selection
+        self._set_selection(next_selection)
         self.changed.emit()
         if selection_changed:
             self.selection_changed.emit()

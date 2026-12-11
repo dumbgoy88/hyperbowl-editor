@@ -267,6 +267,18 @@ class MainWindow(QMainWindow):
 
         self.angle.currentIndexChanged.connect(change_angle)
         toolbar.addWidget(self.angle)
+        local = toolbar.addAction("Local axes")
+        local.setCheckable(True)
+        local.setToolTip("Use the last selected piece’s axes for Move and Scale (L)")
+
+        def set_local(enabled):
+            viewport.local_axes = enabled
+            viewport.update()
+
+        local.toggled.connect(set_local)
+        axes_shortcut = QShortcut(QKeySequence("L"), viewport)
+        axes_shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+        axes_shortcut.activated.connect(local.toggle)
         toolbar.addWidget(self.fly_speed_box())
         toolbar.addSeparator()
         self.mode = QComboBox()

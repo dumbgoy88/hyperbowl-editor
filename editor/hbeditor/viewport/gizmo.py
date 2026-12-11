@@ -1,5 +1,5 @@
 """Screen projection, hit testing, and drag preview for transform handles."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from math import atan2, cos, degrees, pi, sin
 from typing import Callable
 
@@ -29,7 +29,7 @@ ProjectPoint = Callable[[np.ndarray], QPointF | None]
 
 
 def handles(anchor: np.ndarray, size: float, mode: str,
-            project: ProjectPoint) -> dict[int, list[QPointF]]:
+            project: ProjectPoint, axes=AXES) -> dict[int, list[QPointF]]:
     result = {}
     for axis in range(3):
         first, second = AXES[(axis + 1) % 3], AXES[(axis + 2) % 3]
@@ -37,7 +37,7 @@ def handles(anchor: np.ndarray, size: float, mode: str,
             points = [anchor + size * (cos(a) * first + sin(a) * second)
                       for a in np.linspace(0, 2 * pi, 65)]
         else:
-            points = [anchor, anchor + AXES[axis] * size]
+            points = [anchor, anchor + axes[axis] * size]
         pixels = [project(point) for point in points]
         if all(pixel is not None for pixel in pixels):
             result[axis] = pixels
@@ -45,7 +45,7 @@ def handles(anchor: np.ndarray, size: float, mode: str,
         low, high = PLANE_SPAN
         for key, (a, b) in PLANES.items():
             corners = [(low, low), (high, low), (high, high), (low, high), (low, low)]
-            pixels = [project(anchor + size * (x * AXES[a] + y * AXES[b])) for x, y in corners]
+            pixels = [project(anchor + size * (x * axes[a] + y * axes[b])) for x, y in corners]
             if all(pixel is not None for pixel in pixels):
                 result[key] = pixels
     centre = project(anchor)
@@ -100,6 +100,8 @@ class Drag:
     modal: bool = False  # keyboard S: follows the mouse without a button held; click applies, Esc cancels
     factor: float = 1.
 
+    axes: np.ndarray = field(default_factory=lambda: AXES)
+
     @property
     def attribute(self) -> str:
         return ATTRIBUTES[self.mode]
@@ -112,7 +114,7 @@ class Drag:
         if self.mode == "Scale":
             self.scale(mouse, center, project, snap)
             return
-        endpoint = project(self.anchor + AXES[self.axis] * self.size)
+        endpoint = project(self.anchor + self.axes[self.axis] * self.size)
         if endpoint is None:
             return
         delta = mouse - self.start
@@ -142,7 +144,10 @@ class Drag:
         self.preview = {}
         for item in self.originals:
             values = list(getattr(item, self.attribute))
-            values[self.axis] += amount
+            if self.mode == "Move":
+                values = np.asarray(values) + self.axes[self.axis] * amount
+            else:
+                values[self.axis] += amount
             self.preview[item.id] = replace(item, **{self.attribute: tuple(values)})
 
     def scale(self, mouse: QPointF, center: QPointF, project: ProjectPoint, snap: bool) -> None:
@@ -155,7 +160,7 @@ class Drag:
         elif self.axis == UNIFORM:
             factor = 2 ** ((delta.x() - delta.y()) / 150)
         else:
-            direction3 = sum(AXES[a] for a in SCALED[self.axis])
+            direction3 = sum(self.axes[a] for a in SCALED[self.axis])
             endpoint = project(self.anchor + direction3 * self.size)
             if endpoint is None:
                 return

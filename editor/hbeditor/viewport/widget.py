@@ -14,7 +14,7 @@ from ..commands.document import Document
 from ..model.native_nodes import NodeEdit
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
-from .gizmo import COLORS, PLANES, SCALED, UNIFORM, Drag, handle_color, handles, hit_test
+from .gizmo import AXES, COLORS, PLANES, SCALED, UNIFORM, Drag, handle_color, handles, hit_test
 from .measure import ball_diameter, readout
 from .renderer import Renderer
 
@@ -74,6 +74,7 @@ class GLViewport(QOpenGLWidget):
         self.measure_ball = None
         self.snap = False
         self.rotation_step = 15
+        self.local_axes = False
         self.grid_size = 1.            # grid cell and move-snap step, in world units
         self.grid_extent: float | None = None  # None = fit the open stage
         self.renderer: Renderer | None = None
@@ -234,6 +235,14 @@ class GLViewport(QOpenGLWidget):
         x, y = clip[:2] / clip[3]
         return QPointF((x + 1) * self.width() / 2, (1 - y) * self.height() / 2)
 
+    def axes(self, selected, mode):
+        if self.local_axes and mode in ("Move", "Scale"):
+            items = {item.id: item for item in selected}
+            active = next(items[key] for key in reversed(self.document.selection_order) if key in items)
+            from ..model.native_nodes import pose_matrix
+            return pose_matrix((0, 0, 0), active.rotation, (1, 1, 1))[:3, :3].T
+        return AXES
+
     def gizmo(self) -> tuple[tuple[Instance, ...], np.ndarray, float]:
         selected = tuple(item for item in self.visible_items()
                          if item.id in self.document.selection and item.transformable)
@@ -259,7 +268,7 @@ class GLViewport(QOpenGLWidget):
         selected, center, size = self.gizmo()
         if selected:
             mode = "Scale" if self.drag and self.drag.mode == "Scale" else self.tool
-            paths = handles(center, size, mode, lambda p: self.project(p, matrix))
+            paths = handles(center, size, mode, lambda p: self.project(p, matrix), self.axes(selected, mode))
             active = SCALED.get(self.drag.axis, ()) if self.drag and self.drag.mode == "Scale" else ()
             for axis, points in paths.items():
                 color = QColor(handle_color(axis))
@@ -368,10 +377,11 @@ class GLViewport(QOpenGLWidget):
             selected, center, size = self.gizmo()
             if selected:
                 matrix = self.view_matrix()
-                paths = handles(center, size, self.tool, lambda p: self.project(p, matrix))
+                paths = handles(center, size, self.tool, lambda p: self.project(p, matrix), self.axes(selected, self.tool))
                 axis = hit_test(paths, event.position())
                 if axis is not None:
-                    self.drag = Drag(self.tool, axis, event.position(), center, size, selected, {})
+                    self.drag = Drag(self.tool, axis, event.position(), center, size, selected, {},
+                                     axes=self.axes(selected, self.tool))
                     return
             pick = self.pick(event.position())
             current = {pick} if pick else set()
@@ -422,7 +432,8 @@ class GLViewport(QOpenGLWidget):
         if not selected:
             return False
         cursor = QPointF(self.mapFromGlobal(QCursor.pos()))
-        self.drag = Drag("Scale", UNIFORM, cursor, center, size, selected, {}, modal=True)
+        self.drag = Drag("Scale", UNIFORM, cursor, center, size, selected, {}, modal=True,
+                         axes=self.axes(selected, "Scale"))
         self.update()
         return True
 

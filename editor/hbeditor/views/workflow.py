@@ -32,6 +32,16 @@ BLANK_KEEP = tuple(f"regalley_castle_v1v1/{i}" for i in (0, 1, 2, 4, 6))
 DAT_TO_SCRIPT = {1: 1, 2: 2, 3: 4, 4: 5, 5: 3, 6: 6}
 
 
+def game_environment() -> dict[str, str] | None:
+    """Let Wine use the host libraries and plugins when launched from an AppImage."""
+    if not (os.environ.get("APPIMAGE") or os.environ.get("APPDIR")):
+        return None
+    bundle_vars = {"APPIMAGE", "APPDIR", "ARGV0", "OWD", "LD_LIBRARY_PATH", "LD_PRELOAD",
+                   "PYTHONHOME", "PYTHONPATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH"}
+    return {key: value for key, value in os.environ.items()
+            if key not in bundle_vars and not key.startswith("QT_")}
+
+
 def lane_index(name: str) -> int | None:
     """Lane number for a game file name: v5-…sceneM.enc -> M, levelN.dat -> its script's M."""
     import re
@@ -341,7 +351,8 @@ class Workflow(QObject):
                 return
             backup = install_files(data_dir, files, self.backups)
             self.window.note(f"Installed stage. Backup saved to {backup}")
-            subprocess.Popen(["bash", str(launcher)], cwd=launcher.parent, start_new_session=True)
+            subprocess.Popen(["bash", str(launcher)], cwd=launcher.parent, start_new_session=True,
+                             env=game_environment())
         except (OSError, ValueError) as error:
             self.fail(error)
 

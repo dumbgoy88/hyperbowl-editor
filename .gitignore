@@ -29,3 +29,4 @@ dist/
 *.key
 .vscode/
 .idea/
+/.appimage-cache/

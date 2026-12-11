@@ -188,3 +188,22 @@ def test_history_navigation(qtbot):
     assert doc.stage.text == original
     history.setCurrentIndex(history.model().index(1, 0))
     assert doc.stage.text.endswith("; history test\n")
+    doc.undo.setClean()
+
+
+def test_camera_bookmarks(qtbot, tmp_path):
+    from hbeditor.io.project import load_project, save_project
+    window = MainWindow()
+    qtbot.addWidget(window)
+    camera = window.viewport.gl.camera
+    camera.yaw = 51
+    window.save_bookmark(3)
+    camera.yaw = 90
+    window.recall_bookmark(3)
+    assert camera.yaw == 51
+    path = tmp_path / "views.hbproj"
+    save_project(path, window.document.project, window.editor_state())
+    project, state = load_project(path)
+    assert project.bookmarks == window.document.project.bookmarks
+    window.document.undo.undo()
+    assert not window.document.project.bookmarks

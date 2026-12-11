@@ -1,11 +1,12 @@
 """Main window composition and application shortcuts."""
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSettings, QTimer, Qt, Slot
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDockWidget, QDoubleSpinBox, QLabel, QListWidget, QListWidgetItem,
+    QApplication, QComboBox, QDockWidget, QDoubleSpinBox, QInputDialog, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QPlainTextEdit, QTabWidget, QToolBar, QUndoView,
 )
 
@@ -178,6 +179,14 @@ class MainWindow(QMainWindow):
                 shortcut.activated.connect(action.trigger)
             return action
 
+        self.bookmark_menu = view.addMenu("Bookmarks")
+        self.bookmark_menu.aboutToShow.connect(self.populate_bookmarks)
+        for slot in range(1, 10):
+            for prefix, callback in (("Ctrl+Alt", self.save_bookmark), ("Alt", self.recall_bookmark)):
+                shortcut = QShortcut(QKeySequence(f"{prefix}+{slot}"), viewport)
+                shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+                shortcut.activated.connect(lambda n=slot, fn=callback: fn(n))
+
         frame = view_action("Frame Selection", lambda: viewport.frame(), "F")
         view_action("Frame All", lambda: viewport.frame(False), "Home")
         view.addSeparator()
@@ -250,6 +259,45 @@ class MainWindow(QMainWindow):
         self.viewport.gl.setToolTip("Alt + drag to orbit · Middle drag to pan · Wheel to zoom\n"
                                     "Right drag + WASD to fly (wheel while flying: fly speed) · F to frame selection\n"
                                     "Ctrl or Shift + click to extend selection · Shift to snap a drag")
+
+    def populate_bookmarks(self):
+        menu = self.bookmark_menu
+        menu.clear()
+        save = menu.addMenu("Save current view")
+        for slot in range(1, 10):
+            save.addAction(f"Slot {slot}   Ctrl+Alt+{slot}", lambda n=slot: self.save_bookmark(n))
+        for slot, name, pose in sorted(self.document.project.bookmarks):
+            entry = menu.addMenu(f"{slot} · {name}")
+            entry.addAction(f"Recall   Alt+{slot}", lambda n=slot: self.recall_bookmark(n))
+            entry.addAction("Rename…", lambda n=slot: self.rename_bookmark(n))
+            entry.addAction("Delete", lambda n=slot: self.edit_bookmark(n, None, "Delete bookmark"))
+
+    def edit_bookmark(self, slot, entry, label):
+        project = self.document.project
+        entries = [b for b in project.bookmarks if b[0] != slot]
+        if entry:
+            entries.append(entry)
+        self.document.change(replace(project, bookmarks=tuple(sorted(entries))), label)
+
+    def save_bookmark(self, slot):
+        name = next((name for n, name, _ in self.document.project.bookmarks if n == slot), f"View {slot}")
+        self.edit_bookmark(slot, (slot, name, self.viewport.gl.camera.pose()), f"Save bookmark {slot}")
+        self.note(f"Saved bookmark {slot} · {name}")
+
+    def recall_bookmark(self, slot):
+        for n, name, pose in self.document.project.bookmarks:
+            if n == slot:
+                self.viewport.gl.camera.restore_pose(pose)
+                self.viewport.gl.update()
+                return
+
+    def rename_bookmark(self, slot):
+        for n, name, pose in self.document.project.bookmarks:
+            if n == slot:
+                text, ok = QInputDialog.getText(self, "Rename bookmark", "Name", text=name)
+                if ok and text.strip():
+                    self.edit_bookmark(n, (n, text.strip(), pose), "Rename bookmark")
+                return
 
     def fly_speed_box(self) -> QDoubleSpinBox:
         """Fly speed (world units per second): type a value, or turn the wheel while flying. Remembered."""
@@ -635,7 +683,7 @@ class MainWindow(QMainWindow):
     def editor_state(self) -> dict:
         camera = self.viewport.gl.camera
         keys = [index for index, record in enumerate(self.document.stage.lines) if record.id in self.document.selection]
-        return {"camera": [camera.target.tolist(), camera.yaw, camera.pitch, camera.distance],
+        return {"camera": camera.pose(),
                 "mode": self.mode.currentText(), "tool": self.viewport.gl.tool, "snap": self.snap.isChecked(),
                 "grid": [self.viewport.gl.grid_size, self.viewport.gl.grid_extent],
                 "selection": keys, "layout": bytes(self.saveState().toBase64()).decode("ascii")}
@@ -659,12 +707,7 @@ class MainWindow(QMainWindow):
             if extent is None or isinstance(extent, (int, float)) and extent > 0:
                 self.viewport.gl.set_grid(extent=extent)
         try:
-            target, yaw, pitch, distance = state.get("camera", [])
-            values = np.asarray([*target, yaw, pitch, distance], dtype=float)
-            if values.shape == (6,) and np.isfinite(values).all() and distance > 0 and abs(pitch) < 90:
-                camera = self.viewport.gl.camera
-                camera.target = values[:3]
-                camera.yaw, camera.pitch, camera.distance = values[3:]
+            self.viewport.gl.camera.restore_pose(state.get("camera", []))
         except (TypeError, ValueError):
             pass
         if isinstance(layout := state.get("layout"), str):

@@ -46,7 +46,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 
 | Idea | What it does | Effort | Status |
 |---|---|---|---|
-| **Camera bookmarks** (both) | Save views like "approach" or "pin deck" and recall them with a key. | S | In progress |
+| **Camera bookmarks** (both) | Save views like "approach" or "pin deck" and recall them with a key. | S | Done |
 | Collision view (both) | Colour solid and non-solid surfaces, including a parent that turns collision off for a whole group. | M | Idea |
 | True top/side views | Top, front and side without perspective, for exact alignment. | M | Idea |
 | Opening-shot preview (both) | See the player's starting view in an 800×600 frame. | M | Idea |

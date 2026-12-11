@@ -14,6 +14,14 @@ def unit(vector: np.ndarray) -> np.ndarray:
     return vector / length if length else vector
 
 
+def parse_pose(raw):
+    target, yaw, pitch, distance = raw
+    values = np.asarray([*target, yaw, pitch, distance], dtype=float)
+    if values.shape != (6,) or not np.isfinite(values).all() or abs(values[4]) >= 90 or values[5] <= 0:
+        raise ValueError("Invalid camera pose")
+    return (tuple(values[:3]), *values[3:])
+
+
 @dataclass
 class Camera:
     target: np.ndarray = field(default_factory=lambda: np.array([0., 0., -.7]))
@@ -47,6 +55,13 @@ class Camera:
             [0, 0, -1, 0],
         ])
         return perspective @ view
+
+    def pose(self):
+        return (tuple(self.target), self.yaw, self.pitch, self.distance)
+
+    def restore_pose(self, raw):
+        target, self.yaw, self.pitch, self.distance = parse_pose(raw)
+        self.target = np.array(target)
 
     def set_view(self, view: str) -> None:
         if view == "opposite":

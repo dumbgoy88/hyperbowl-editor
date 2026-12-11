@@ -39,6 +39,7 @@ class Project:
     solidity: tuple[tuple[str, bool], ...] = ()
     # A picture wrapped around the player's ball (all six balls in common.dat; see ball_skin.py).
     ball_skin: BallSkin | None = None
+    bookmarks: tuple[tuple[int, str, tuple], ...] = ()
 
 
 class ProjectBackend(Protocol):

@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
+from ..viewport.camera import parse_pose
 from ..model.backend import BACKENDS, Project
 from ..model.ball_skin import BallSkin
 from ..model.native_nodes import GLOW, NodeCopy, NodeEdit, NodeImport, NodePrefab, NodePrimitive
@@ -33,6 +34,7 @@ def save_project(path: Path, project: Project, state: dict[str, Any]) -> None:
         "version": 1, "backend": project.backend, "scene": project.stage.scene_index,
         "data_dir": str(project.data_dir) if project.data_dir else None,
         "script_name": project.script_name, "script": project.stage.text, "editor": state,
+        "bookmarks": project.bookmarks,
         "node_edits": [
             {"path": e.path, "position": e.position, "rotation": e.rotation, "scale": e.scale}
             for e in project.node_edits
@@ -132,5 +134,13 @@ def load_project(path: Path) -> tuple[Project, dict[str, Any]]:
         solidity = tuple((str(path), bool(solid)) for path, solid in payload.get("solidity", []))
     except (TypeError, ValueError) as error:
         raise ValueError(f"Invalid solidity in project: {error}") from error
+    bookmarks = {}
+    try:
+        for slot, name, pose in payload.get("bookmarks", []):
+            if type(slot) is not int or not 1 <= slot <= 9 or not isinstance(name, str):
+                raise ValueError("Invalid bookmark")
+            bookmarks[slot] = (slot, name, parse_pose(pose))
+    except (ValueError, TypeError) as error:
+        raise ValueError(f"Invalid camera bookmarks: {error}") from error
     return Project(stage, backend, Path(data_dir) if data_dir else None, script_name, edits,
-                   tuple(expanded), textures, copies, tuple(removed), solidity, skin), state
+                   tuple(expanded), textures, copies, tuple(removed), solidity, skin, tuple(bookmarks.values())), state

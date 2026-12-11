@@ -241,7 +241,7 @@ class MainWindow(QMainWindow):
         toolbar.addAction(frame)
         self.snap = QAction("Snap", self)
         self.snap.setCheckable(True)
-        self.snap.setToolTip("Snap movement and placement to the grid size, scale to 0.25, rotation to 15°")
+        self.snap.setToolTip("Snap movement and placement to the grid size, scale factors to 0.1, rotation to the chosen angle")
         self.snap.toggled.connect(self.set_snap)
         toolbar.addAction(self.snap)
         self.grid_size = QComboBox()
@@ -252,6 +252,21 @@ class MainWindow(QMainWindow):
         self.grid_size.currentIndexChanged.connect(
             lambda index: self.viewport.gl.set_grid(size=self.grid_size.itemData(index)))
         toolbar.addWidget(self.grid_size)
+        self.angle = QComboBox()
+        self.angle.setToolTip("Rotation snap angle (Snap or Shift during a rotate drag)")
+        settings = QSettings()
+        for step in (1, 5, 15, 30, 45, 90):
+            self.angle.addItem(f"{step}°", step)
+        index = self.angle.findText(f"{settings.value('viewport/rotation_step', 15)}°")
+        self.angle.setCurrentIndex(index if index >= 0 else self.angle.findData(15))
+        self.viewport.gl.rotation_step = self.angle.currentData()
+
+        def change_angle(index):
+            self.viewport.gl.rotation_step = self.angle.itemData(index)
+            settings.setValue("viewport/rotation_step", self.viewport.gl.rotation_step)
+
+        self.angle.currentIndexChanged.connect(change_angle)
+        toolbar.addWidget(self.angle)
         toolbar.addWidget(self.fly_speed_box())
         toolbar.addSeparator()
         self.mode = QComboBox()

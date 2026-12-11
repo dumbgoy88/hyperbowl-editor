@@ -73,6 +73,7 @@ class GLViewport(QOpenGLWidget):
         self.measure_points = []
         self.measure_ball = None
         self.snap = False
+        self.rotation_step = 15
         self.grid_size = 1.            # grid cell and move-snap step, in world units
         self.grid_extent: float | None = None  # None = fit the open stage
         self.renderer: Renderer | None = None
@@ -387,7 +388,7 @@ class GLViewport(QOpenGLWidget):
         if snap is None:
             snap = self.snap or bool(QApplication.keyboardModifiers() & MOD.ShiftModifier)
         matrix = self.view_matrix()
-        self.drag.update(point, lambda p: self.project(p, matrix), snap, self.grid_size)
+        self.drag.update(point, lambda p: self.project(p, matrix), snap, self.grid_size, self.rotation_step)
         self.update()
 
     def mouseMoveEvent(self, event) -> None:

@@ -104,7 +104,8 @@ class Drag:
     def attribute(self) -> str:
         return ATTRIBUTES[self.mode]
 
-    def update(self, mouse: QPointF, project: ProjectPoint, snap: bool, move_step: float = .25) -> None:
+    def update(self, mouse: QPointF, project: ProjectPoint, snap: bool, move_step: float = .25,
+               rotation_step: float = 15.) -> None:
         center = project(self.anchor)
         if center is None:
             return
@@ -130,7 +131,7 @@ class Drag:
                 a, b = p - center, q - center
                 if a.x() * b.y() - a.y() * b.x() < 0:
                     amount *= -1
-            step = 15.
+            step = rotation_step
         else:
             if length < 3:
                 return

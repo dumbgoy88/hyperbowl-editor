@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-10 22:37 EST** · **Roadmap: editor quality of life.** [The plan](docs/PLAN-editor-qol.md) lists what good
+  editors have that this one doesn't yet, from a spline track tool to camera bookmarks. Also new: set the **fly
+  speed** in the toolbar or with the wheel while flying.
 - **2026-12-10 22:26 EST** · **Portable Linux editor.** [Download the AppImage](https://github.com/dumbgoy88/hyperbowl-editor/releases/latest): one file, no Python or Qt install needed. See [Linux AppImage](#linux-appimage).
 - **2026-12-05 15:25 EST** · **Big imported models now work in-game.** A model of thousands of polygons in one
   piece broke the game's drawing (a grey screen) and the ball fell through it. Imports are now cut into pieces no
@@ -239,19 +242,21 @@ build without releasing it.
 
 **Done:** all game formats read and written byte for byte · 3D editor · moving, splitting and duplicating level
 geometry · prefabs from every lane · removing original pieces · new shapes (box, ramp, plane, cylinder) · texture swapping · gameplay tuning · one-click install & play
-with automatic backups · one-command Linux install.
+with automatic backups · one-command Linux install · 3D model import · ball skins · adjustable fly speed · AppImage.
 
-**Next:**
-1. **Import 3D models** (glTF/GLB and OBJ, the formats every 3D tool exports) as solid, textured level pieces,
-   plus a model library to reuse them across lanes.
-2. **"Edit in Blender"**: send a piece of the lane to Blender, edit it, and it comes back on save.
-3. **Find the engine's limits**: draw distance, maximum level size and a triangle budget, so the editor can warn you
-   before the game chokes.
+**Next: editor quality of life** ([full list](docs/PLAN-editor-qol.md)):
+1. **Quick wins** (in progress): a ruler that measures in ball widths and slope · camera bookmarks · an undo
+   history panel · a check for solid ground under the ball start before you launch.
+2. **Joining pieces exactly**: snap a corner onto another piece's corner, move along a piece's own axes, and rotate
+   around a chosen hinge point.
+3. **Spline track tool**: draw a curve, set width and banking, and get a ramp, rail, half-pipe or tube along it.
 
-**Later:** move, delete and extrude individual vertices and faces in the editor · UV and vertex-colour tools ·
-bowling-specific helpers (lane templates, ball-path preview, gutter zones) · verifying the remaining `*` settings.
+**After that:** props along a path · snap-together track pieces · mirror across the lane · collision view ·
+true top/side views · opening-shot preview · play from here · saved obstacle kits · "Edit in Blender" · the
+engine's limits (draw distance, level size, triangle budget) · vertex and face editing · verifying the remaining
+`*` settings.
 
-The detailed roadmap is in [`docs/PLAN-models-geometry.md`](docs/PLAN-models-geometry.md).
+Roadmaps: [editor quality of life](docs/PLAN-editor-qol.md) · [models and geometry](docs/PLAN-models-geometry.md).
 
 ---
 

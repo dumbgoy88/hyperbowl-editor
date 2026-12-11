@@ -127,6 +127,38 @@ The arrow keys change ball sensitivity, and ESC pauses or quits.
 | Black screen or wrong size in fullscreen | Play in a window instead: `HB_WINDOWED=1 ~/Games/Hyperbowl/play-hyperbowl.sh` |
 | Start over from scratch | Delete `~/Games/Hyperbowl` and run `./install.sh` again. |
 
+### Wine setup
+
+The installer handles Wine for you. Nothing extra (winetricks, DXVK, Proton) is needed, and it's good to know
+what it set up:
+
+- The game has its **own Wine folder** at `~/Games/Hyperbowl/prefix`. To change Wine settings for HyperBowl only:
+  `WINEPREFIX=~/Games/Hyperbowl/prefix winecfg`
+- The menu entry runs `~/Games/Hyperbowl/play-hyperbowl.sh`. If [gamescope](https://github.com/ValveSoftware/gamescope)
+  is installed, it plays fullscreen, with the game's 800×600 picture scaled to your screen. Otherwise, or with
+  `HB_WINDOWED=1`, it plays in an 800×600 window.
+- It's a 2001 DirectX game (DirectDraw, DirectInput, DirectSound). Wine's built-in graphics layer runs it; DXVK
+  does nothing for it. Any current Wine release works.
+- To see Wine's error messages, run it from a terminal: `WINEDEBUG=err+all ~/Games/Hyperbowl/play-hyperbowl.sh`
+
+### Lag or a bad frame rate
+
+Try one fix at a time from a terminal by putting it in front of the command, e.g.
+`HB_WINDOWED=1 ~/Games/Hyperbowl/play-hyperbowl.sh`. When something helps, make it permanent: add it as an `export`
+line (e.g. `export WINE_D3D_CONFIG="csmt=0"`) near the top of `~/Games/Hyperbowl/play-hyperbowl.sh`, so the app menu
+entry uses it too.
+
+| Problem | Try |
+|---|---|
+| The ball reacts late to the mouse | Turn off vsync. AMD/Intel: `vblank_mode=0`; NVIDIA: `__GL_SYNC_TO_VBLANK=0`. |
+| Still laggy | `WINE_D3D_CONFIG="csmt=0"` turns off Wine's graphics thread, which can save a frame of delay (the frame rate may drop a little). |
+| Laggy only in fullscreen | Play in a window (`HB_WINDOWED=1`). Or, in `play-hyperbowl.sh`, add `--immediate-flips` to the `gamescope` line (lower delay, some tearing possible). |
+| gamescope prints *No CAP_SYS_NICE … Performance will be affected* | `sudo setcap 'CAP_SYS_NICE=eip' "$(command -v gamescope)"` lets it run at high priority. |
+| Low or uneven frame rate | `WINE_D3D_CONFIG="renderer=vulkan"` uses Vulkan instead of OpenGL. To combine it with the fix above: `WINE_D3D_CONFIG="renderer=vulkan,csmt=0"`. |
+| Very low frame rate whatever you try | Wine may be drawing in software. Check that your graphics drivers are installed, including the 32-bit ones (Arch: `lib32-mesa`, or `lib32-nvidia-utils`). |
+| Stutters on a laptop | Plug it in, and if you have [GameMode](https://github.com/FeralInteractive/gamemode): `gamemoderun ~/Games/Hyperbowl/play-hyperbowl.sh` |
+| The ball moves too much or too little | Left/Right arrow keys change ball sensitivity in the game. Setting your desktop's mouse acceleration to *flat* makes rolls more predictable. |
+
 ---
 
 ## The editor

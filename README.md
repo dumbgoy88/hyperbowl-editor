@@ -230,6 +230,10 @@ and host graphics drivers. If needed, give the file execute permission with `chm
 Use `--appimage-extract-and-run` on systems without FUSE. The portable editor reads the game
 folder saved by `install.sh`, or you can set `HB_GAME_ROOT` to the game folder.
 
+**New release:** push a version tag (`git tag v0.2.0 && git push origin v0.2.0`). GitHub Actions builds the
+AppImage, checks that it starts, and publishes it as a release. **Actions → AppImage → Run workflow** makes a test
+build without releasing it.
+
 ## What's planned
 
 **Done:** all game formats read and written byte for byte · 3D editor · moving, splitting and duplicating level

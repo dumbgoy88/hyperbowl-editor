@@ -9,7 +9,7 @@ and is re-creatable with the commands below.
 
 ## Portable Linux editor
 
-Run `./tools/linux/build-appimage.sh` for the x86-64 AppImage. The pinned Python release, packager and runtime asset IDs are in that script. Wheel URLs and hashes are in `tools/linux/appimage-wheels.lock`. When adding a Qt module or plugin, update the build allowlists and check both X11 and Wayland. Verification details are in [the AppImage progress log](docs/progress/appimage.md).
+Run `./tools/linux/build-appimage.sh` for the x86-64 AppImage. The pinned Python release, packager and runtime asset IDs are in that script. Wheel URLs and hashes are in `tools/linux/appimage-wheels.lock`. When adding a Qt module or plugin, update the build allowlists and check both X11 and Wayland. Verification details are in [the AppImage progress log](docs/progress/appimage.md). Releases: pushing a `v*` tag runs `.github/workflows/appimage.yml` (build, offscreen smoke test, GitHub Release); manual runs upload an artifact only.
 
 ## Setup
 ```sh

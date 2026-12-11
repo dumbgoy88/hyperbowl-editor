@@ -226,11 +226,15 @@ class MainWindow(QMainWindow):
         toolbar.addActions([undo, redo])
         toolbar.addSeparator()
         self.tools = QActionGroup(self)
-        for label in ("Move", "Rotate", "Scale"):
+        for label in ("Move", "Rotate", "Scale", "Measure"):
             action = QAction(label, self.tools)
             action.setCheckable(True)
             action.setChecked(label == "Move")
             action.triggered.connect(lambda checked=False, tool=label: self.set_tool(tool))
+            if label == "Measure":
+                shortcut = QShortcut(QKeySequence("M"), viewport)
+                shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+                shortcut.activated.connect(action.trigger)
             toolbar.addAction(action)
         toolbar.addAction(frame)
         self.snap = QAction("Snap", self)

@@ -207,3 +207,19 @@ def test_camera_bookmarks(qtbot, tmp_path):
     assert project.bookmarks == window.document.project.bookmarks
     window.document.undo.undo()
     assert not window.document.project.bookmarks
+
+
+def test_ruler(qtbot, document, monkeypatch):
+    from hbeditor.viewport.measure import ball_diameter, readout
+    view = GLViewport(document)
+    qtbot.addWidget(view)
+    view.tool, view.snap = "Measure", True
+    hits = iter(((.13, 8., .2), (.13, 6., .2)))
+    monkeypatch.setattr("hbeditor.viewport.raycast.cast", lambda *args: (next(hits), "", None))
+    for _ in range(2):
+        qtbot.mouseClick(view, Qt.MouseButton.LeftButton)
+    lines = readout(*view.measure_points, ball_diameter(None))
+    assert "20.0 in" in lines[0] and "2.6 balls" in lines[1]
+    assert "vertical (-90.0°)" in lines[2]
+    qtbot.keyClick(view, Qt.Key.Key_Escape)
+    assert not view.measure_points and not document.undo.count()

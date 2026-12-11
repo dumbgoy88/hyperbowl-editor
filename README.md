@@ -178,6 +178,8 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
    **Game → Restore Originals** puts everything back.
 
+**M** activates Measure. Click two surfaces and press Esc to clear the ruler.
+
 In the viewport, Ctrl+Alt+1–9 saves a camera bookmark and Alt+1–9 recalls it.
 
 Open **View → Undo History** and click a row to jump to that edit.
@@ -188,6 +190,7 @@ autosaved every 90 seconds, and the editor offers to recover it after a crash.
 ### What you can do
 
 - **Save named camera views.** View → Bookmarks lets you recall, rename or delete views stored with the project.
+- **Measure clearances and grades.** Read distance in units, inches and ball diameters, plus rise, run and slope. The ruler identifies the ball model or fallback scale reference.
 - **Review edit history.** The Undo History dock lists undoable commands in order.
 
 Game-tested editing features ([test log](docs/progress/ingame.md)):

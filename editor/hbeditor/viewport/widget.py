@@ -15,6 +15,7 @@ from ..model.native_nodes import NodeEdit
 from ..model.meshes import Instance, instances
 from .camera import FOV, Camera, transform, unit
 from .gizmo import COLORS, PLANES, SCALED, UNIFORM, Drag, handle_color, handles, hit_test
+from .measure import ball_diameter, readout
 from .renderer import Renderer
 
 ASSET_MIME = "application/x-hbeditor-model"
@@ -69,6 +70,8 @@ class GLViewport(QOpenGLWidget):
         self.camera = Camera()
         self.mode = "Textured"
         self.tool = "Move"
+        self.measure_points = []
+        self.measure_ball = None
         self.snap = False
         self.grid_size = 1.            # grid cell and move-snap step, in world units
         self.grid_extent: float | None = None  # None = fit the open stage
@@ -102,6 +105,8 @@ class GLViewport(QOpenGLWidget):
             self.renderer.reset()
             self.doneCurrent()
         self.camera = Camera()
+        self.measure_points.clear()
+        self.measure_ball = None
         self.hidden_ids.clear()
         self.drag = None
 
@@ -231,7 +236,7 @@ class GLViewport(QOpenGLWidget):
     def gizmo(self) -> tuple[tuple[Instance, ...], np.ndarray, float]:
         selected = tuple(item for item in self.visible_items()
                          if item.id in self.document.selection and item.transformable)
-        if not selected:
+        if self.tool == "Measure" or not selected:
             return (), np.zeros(3), 0.
         positions = [self.drag.preview.get(item.id, item).position if self.drag else item.position
                      for item in selected]
@@ -276,6 +281,8 @@ class GLViewport(QOpenGLWidget):
                     sides = [-10 * direction + side * 4 * normal for side in (-1, 1)]
                     painter.setBrush(color)
                     painter.drawPolygon(QPolygonF([tip, *(tip + QPointF(*side) for side in sides)]))
+        if self.tool == "Measure":
+            self.paint_measure(painter, matrix, ratio)
         if self.drag and self.drag.mode == "Scale":
             axis = "all axes" if self.drag.axis == UNIFORM else " + ".join("XYZ"[a] for a in SCALED[self.drag.axis])
             hint = (f"Scale ×{self.drag.factor:.2f} ({axis})" + ("   X/Y/Z: one axis · Shift+X/Y/Z: the other two · click or Enter applies · "
@@ -295,6 +302,26 @@ class GLViewport(QOpenGLWidget):
             painter.drawLine(origin, end)
             painter.drawImage(end + QPointF(3, -8), overlay_text(label, COLORS[axis], ratio))
         painter.end()
+
+    def paint_measure(self, painter, matrix, ratio):
+        points = [self.project(point, matrix) for point in self.measure_points]
+        painter.setPen(QPen(QColor("#5df1e6"), 2))
+        for point in points:
+            if point is not None:
+                painter.drawEllipse(point, 4, 4)
+        lines = ("Click the first surface" if not points else "Click the second surface",)
+        if len(points) == 2:
+            if all(p is not None for p in points):
+                painter.drawLine(*points)
+            if self.measure_ball is None:
+                pack = getattr(self.document.provider, "pack", None)
+                self.measure_ball = ball_diameter(getattr(pack, "common", None))
+            lines = readout(*self.measure_points, self.measure_ball)
+        for i, line in enumerate(lines):
+            pos = QPointF(14, 58 + 20 * i)
+            label = overlay_text(line, "#ffffff", ratio)
+            painter.fillRect(QRectF(pos, label.deviceIndependentSize()), QColor(20, 27, 34, 210))
+            painter.drawImage(pos, label)
 
     def pick(self, position: QPointF) -> str | None:
         if not self.renderer:
@@ -328,6 +355,15 @@ class GLViewport(QOpenGLWidget):
         elif event.button() == BUTTON.LeftButton and event.modifiers() & MOD.AltModifier:
             self.navigation = "Orbit"
         elif event.button() == BUTTON.LeftButton:
+            if self.tool == "Measure":
+                from .raycast import cast
+                hit = cast(self.document, self.visible_items(), *self.ray(event.position()))
+                if hit is not None:
+                    if len(self.measure_points) == 2:
+                        self.measure_points.clear()
+                    self.measure_points.append(hit[0])
+                    self.update()
+                return
             selected, center, size = self.gizmo()
             if selected:
                 matrix = self.view_matrix()
@@ -445,6 +481,9 @@ class GLViewport(QOpenGLWidget):
     def keyPressEvent(self, event) -> None:
         if self.navigation == "Fly" and event.key() in FLY_KEYS:
             self.keys.add(event.key())
+        elif event.key() == KEY.Key_Escape and self.tool == "Measure":
+            self.measure_points.clear()
+            self.update()
         elif event.key() == KEY.Key_Escape and self.drag:
             self.cancel_drag()
         elif self.drag and self.drag.modal and event.key() in (KEY.Key_Return, KEY.Key_Enter):

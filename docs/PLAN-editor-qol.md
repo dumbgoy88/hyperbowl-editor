@@ -33,7 +33,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 
 | Idea | What it does | Effort | Status |
 |---|---|---|---|
-| **Ruler and grade gauge** (both) | Click two points: distance, rise, slope, and clearance in ball widths ("1.2 balls wide"). | S | In progress |
+| **Ruler and grade gauge** (both) | Click two points: distance, rise, slope, and clearance in ball widths ("1.2 balls wide"). | S | Done |
 | **Vertex snap** (both) | Snap a ramp's corner exactly onto a platform's edge. | M | Next |
 | **Local axes and movable pivot** (both) | Move along a piece's own axes; rotate around a chosen hinge point, e.g. a ramp's entry edge. | M | Next |
 | Rotation snap angle setting | Choose the rotation snap step (currently fixed at 15°). | S | Next (with pivot) |

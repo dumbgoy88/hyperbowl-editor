@@ -209,6 +209,9 @@ Game-tested editing features ([test log](docs/progress/ingame.md)):
   columns, pin gauntlets). Copies render, and **the ball collides with them**.
 - **Remove original pieces.** Delete on an original part removes it from the game. Its name stays, so the lane's
   scripts keep working. The Outliner shows it struck out, and *Restore geometry* in Properties brings it back.
+- **Solid or not.** The big switch at the top of Properties says whether the ball and pins bump into the selected
+  part (green **SOLID**) or roll straight through it (orange **NOT SOLID**, like the game's trees and water). Click
+  it to flip. Non-solid parts show in orange italics in the Outliner.
 - **Put things down neatly.** **End** drops the selection onto the surface below it. The toolbar's grid size is
   also the snap step (turn on *Snap*, or hold Shift while dragging). *Reset transform* puts a part back where the
   game had it.

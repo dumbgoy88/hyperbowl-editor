@@ -168,7 +168,8 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 
 1. The editor starts on a **blank map** (Classic's lane, gutters, pins and ball; scenery removed). **File → New Blank Map** (Ctrl+N) makes another; **File → New Map from Lane…** (Ctrl+Shift+N) → pick a lane (e.g. *Classic*). The installed game folder is used automatically; "Other Data folder…" picks another.
 2. **Look around:** Alt + left-drag to orbit, middle-drag to pan, the wheel to zoom. Hold the right mouse button and
-   use WASD to fly (Q/E down/up). **F** frames the selection, Ctrl+7/1/3 look from the top/front/side, and **H**
+   use WASD to fly (Q/E down/up; Shift faster, Ctrl slower). Turn the wheel while flying, or type
+   a value in the toolbar's **Fly** box, to set the fly speed. It's remembered. **F** frames the selection, Ctrl+7/1/3 look from the top/front/side, and **H**
    hides the selection (Shift+H isolates it, Alt+H shows everything again).
 3. **Change something:** click a tower and drag the arrows, or use **Add → Box** and put it on the lane.
 4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.

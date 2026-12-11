@@ -1,6 +1,7 @@
 """Qt viewport wiring for the camera, renderer and editing controls."""
 from functools import lru_cache
 from math import radians, tan
+from time import monotonic
 
 import numpy as np
 from OpenGL import GL as gl
@@ -21,7 +22,9 @@ PREFAB_MIME = "application/x-hbeditor-prefab"
 BUTTON = Qt.MouseButton
 MOD = Qt.KeyboardModifier
 KEY = Qt.Key
-FLY_KEYS = {KEY.Key_W, KEY.Key_A, KEY.Key_S, KEY.Key_D, KEY.Key_Q, KEY.Key_E, KEY.Key_Shift}
+FLY_KEYS = {KEY.Key_W, KEY.Key_A, KEY.Key_S, KEY.Key_D, KEY.Key_Q, KEY.Key_E, KEY.Key_Shift, KEY.Key_Control}
+FLY_SPEED = 8.             # default fly speed, world units per second (1 unit is about 10 inches)
+FLY_SPEED_RANGE = (.5, 200.)
 
 
 def surface_format() -> QSurfaceFormat:
@@ -53,6 +56,7 @@ def overlay_text(text: str, color: str, ratio: float) -> QImage:
 class GLViewport(QOpenGLWidget):
     unavailable = Signal(str)
     prefab_dropped = Signal(int, str, str, object)  # scene, node path, label, (x, y, z)
+    fly_speed_changed = Signal(float)
 
     def __init__(self, document: Document) -> None:
         super().__init__()
@@ -77,6 +81,8 @@ class GLViewport(QOpenGLWidget):
         self.keys: set[int] = set()
         self.fly_timer = QTimer(self, interval=16)
         self.fly_timer.timeout.connect(self.fly_step)
+        self.fly_speed = FLY_SPEED
+        self.fly_clock = 0.
         document.reset.connect(self.reset_view)
         document.textures_changed.connect(self.reload_buffers)
         document.changed.connect(self.refresh)
@@ -276,6 +282,10 @@ class GLViewport(QOpenGLWidget):
                                                                   "Esc or right-click cancels · Shift snaps 0.1"
                                                                   if self.drag.modal else ""))
             painter.drawImage(QPointF(14, 34), overlay_text(hint, "#e6edf3", ratio))
+        elif self.navigation == "Fly":
+            hint = (f"Fly speed {self.fly_speed:.3g}   Wheel: faster/slower · Shift: ×3 · Ctrl: ×¼ · "
+                    "WASD move, Q/E down/up")
+            painter.drawImage(QPointF(14, 34), overlay_text(hint, "#e6edf3", ratio))
         right, up, _ = self.camera.basis
         origin = QPointF(self.width() - 45, self.height() - 39)
         for axis, label in enumerate("XYZ"):
@@ -310,7 +320,9 @@ class GLViewport(QOpenGLWidget):
             return
         if event.button() == BUTTON.RightButton:
             self.navigation = "Fly"
+            self.fly_clock = 0.
             self.fly_timer.start()
+            self.update()  # shows the fly speed hint
         elif event.button() == BUTTON.MiddleButton:
             self.navigation = "Pan"
         elif event.button() == BUTTON.LeftButton and event.modifiers() & MOD.AltModifier:
@@ -407,6 +419,7 @@ class GLViewport(QOpenGLWidget):
         self.fly_timer.stop()
         self.keys.clear()
         self.unsetCursor()
+        self.update()
 
     def focusOutEvent(self, event) -> None:
         self.stop_navigation()
@@ -414,7 +427,17 @@ class GLViewport(QOpenGLWidget):
         self.update()
         super().focusOutEvent(event)
 
+    def set_fly_speed(self, speed: float) -> None:
+        speed = float(np.clip(speed, *FLY_SPEED_RANGE))
+        if speed != self.fly_speed:
+            self.fly_speed = speed
+            self.fly_speed_changed.emit(speed)
+            self.update()
+
     def wheelEvent(self, event) -> None:
+        if self.navigation == "Fly":  # Unreal/Unity style: the wheel sets the fly speed while flying
+            self.set_fly_speed(self.fly_speed * 1.25 ** (event.angleDelta().y() / 120))
+            return
         self.camera.distance = float(np.clip(self.camera.distance * (.88 ** (event.angleDelta().y() / 120)),
                                              .06, max(5000., getattr(self, "world_radius", 0.) * 3)))
         self.update()
@@ -444,6 +467,9 @@ class GLViewport(QOpenGLWidget):
         super().keyReleaseEvent(event)
 
     def fly_step(self) -> None:
+        now = monotonic()
+        seconds = min(now - self.fly_clock, .1) if self.fly_clock else self.fly_timer.interval() / 1000
+        self.fly_clock = now
         if not self.keys:
             return
         right, _, back = self.camera.basis
@@ -451,8 +477,8 @@ class GLViewport(QOpenGLWidget):
         direction = (int(pressed(KEY.Key_D)) - int(pressed(KEY.Key_A))) * right
         direction += (int(pressed(KEY.Key_S)) - int(pressed(KEY.Key_W))) * back
         direction += np.array([0, int(pressed(KEY.Key_E)) - int(pressed(KEY.Key_Q)), 0])
-        step = max(.10, self.camera.distance * .012)  # fly speed scales with zoom level
-        self.camera.target += unit(direction) * step * (2.6 if pressed(KEY.Key_Shift) else 1.)
+        boost = 3. if pressed(KEY.Key_Shift) else .25 if pressed(KEY.Key_Control) else 1.
+        self.camera.target += unit(direction) * self.fly_speed * seconds * boost
         self.update()
 
     def frame(self, selected: bool = True) -> None:

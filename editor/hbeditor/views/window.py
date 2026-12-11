@@ -2,10 +2,10 @@
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QTimer, Qt, Slot
+from PySide6.QtCore import QSettings, QTimer, Qt, Slot
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDockWidget, QLabel, QListWidget, QListWidgetItem,
+    QApplication, QComboBox, QDockWidget, QDoubleSpinBox, QLabel, QListWidget, QListWidgetItem,
     QMainWindow, QPlainTextEdit, QTabWidget, QToolBar,
 )
 
@@ -234,6 +234,7 @@ class MainWindow(QMainWindow):
         self.grid_size.currentIndexChanged.connect(
             lambda index: self.viewport.gl.set_grid(size=self.grid_size.itemData(index)))
         toolbar.addWidget(self.grid_size)
+        toolbar.addWidget(self.fly_speed_box())
         toolbar.addSeparator()
         self.mode = QComboBox()
         self.mode.addItems(["Textured", "Solid", "Wireframe"])
@@ -244,8 +245,36 @@ class MainWindow(QMainWindow):
 
         # Text controls consume their standard editing shortcuts before window actions.
         self.viewport.gl.setToolTip("Alt + drag to orbit · Middle drag to pan · Wheel to zoom\n"
-                                    "Right drag + WASD to fly · F to frame selection\n"
+                                    "Right drag + WASD to fly (wheel while flying: fly speed) · F to frame selection\n"
                                     "Ctrl or Shift + click to extend selection · Shift to snap a drag")
+
+    def fly_speed_box(self) -> QDoubleSpinBox:
+        """Fly speed (world units per second): type a value, or turn the wheel while flying. Remembered."""
+        from ..viewport.widget import FLY_SPEED, FLY_SPEED_RANGE
+        gl, settings = self.viewport.gl, QSettings()
+        box = QDoubleSpinBox()
+        box.setPrefix("Fly ")
+        box.setRange(*FLY_SPEED_RANGE)
+        box.setDecimals(1)
+        box.setKeyboardTracking(False)
+        box.setToolTip("Fly speed in world units per second (1 unit is about 10 inches).\n"
+                       "While flying (right mouse held), the wheel changes it; Shift flies ×3, Ctrl ×¼.")
+        try:
+            saved = float(settings.value("viewport/fly_speed", FLY_SPEED))
+        except (TypeError, ValueError):
+            saved = FLY_SPEED
+        gl.set_fly_speed(saved)
+        box.setValue(gl.fly_speed)
+        box.valueChanged.connect(gl.set_fly_speed)
+
+        def changed(speed: float) -> None:
+            settings.setValue("viewport/fly_speed", speed)
+            box.blockSignals(True)
+            box.setValue(speed)
+            box.blockSignals(False)
+        gl.fly_speed_changed.connect(changed)
+        self.fly_speed = box
+        return box
 
     def set_tool(self, name: str) -> None:
         self.viewport.gl.tool = name

@@ -132,3 +132,44 @@ def test_asset_item_survives_reset_during_placement(qtbot, document):
     assets.itemDoubleClicked.emit(item)
     assert shiboken6.isValid(item)
     qtbot.waitUntil(lambda: not shiboken6.isValid(item))
+
+
+def test_fly_speed(qtbot, monkeypatch, document):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QWheelEvent
+    from hbeditor.viewport.widget import FLY_SPEED, FLY_SPEED_RANGE
+    view = GLViewport(document)
+    qtbot.addWidget(view)
+    assert view.fly_speed == FLY_SPEED
+    seen = []
+    view.fly_speed_changed.connect(seen.append)
+
+    def wheel(notches):
+        return QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120 * notches),
+                           Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier,
+                           Qt.ScrollPhase.NoScrollPhase, False)
+
+    distance = view.camera.distance
+    view.navigation = "Fly"
+    view.wheelEvent(wheel(1))  # while flying the wheel sets the speed, not the zoom
+    assert view.fly_speed == pytest.approx(FLY_SPEED * 1.25) and view.camera.distance == distance
+    assert seen == [view.fly_speed]
+    view.set_fly_speed(1e6)
+    assert view.fly_speed == FLY_SPEED_RANGE[1]
+    view.set_fly_speed(10.)
+
+    # movement is fly_speed units per second, independent of zoom; Ctrl slows to a quarter
+    view.camera.distance = 500.
+    now = [100.]
+    monkeypatch.setattr("hbeditor.viewport.widget.monotonic", lambda: now[0])
+    for keys, expected in (({Qt.Key.Key_W}, 10.), ({Qt.Key.Key_W, Qt.Key.Key_Control}, 2.5)):
+        view.keys = keys
+        view.fly_clock = now[0]
+        now[0] += .05
+        start = view.camera.target.copy()
+        view.fly_step()
+        assert np.linalg.norm(view.camera.target - start) == pytest.approx(.05 * expected)
+
+    view.navigation = ""
+    view.wheelEvent(wheel(1))  # otherwise it still zooms
+    assert view.camera.distance < 500.

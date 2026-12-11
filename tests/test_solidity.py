@@ -109,3 +109,27 @@ def test_each_shape_can_have_its_own_picture(document, tmp_path):
     save_project(saved, document.project, {})
     entry = next(c for c in load_project(saved)[0].node_copies if c.name == document.node_items()[a].label)
     assert entry.picture == red and entry.stretch
+
+
+def test_properties_collision_switch_is_prominent_and_flips(document):
+    from PySide6.QtWidgets import QLabel, QPushButton
+    from hbeditor.views.inspector import Inspector
+    inspector = Inspector(document, lambda message: None)
+    towers, lane = key_of(document, "towers_front"), key_of(document, "lain")
+
+    def switch():
+        panel = inspector.widget()
+        button = panel.findChild(QPushButton, "solidToggle")
+        title = panel.findChild(QLabel, "propertyTitle")
+        widgets = [panel.layout().itemAt(i).widget() for i in range(panel.layout().count())]
+        assert widgets.index(button) == widgets.index(title) + 1  # right under the title
+        return button
+
+    document.select({towers})
+    assert switch().property("state") == "solid" and "SOLID" in switch().text()
+    switch().click()
+    assert document.is_solid(towers) is False and switch().property("state") == "ghost"
+    document.select({towers, lane})
+    assert switch().property("state") == "mixed"
+    switch().click()  # a mixed selection becomes all solid
+    assert document.is_solid(towers) is True and document.is_solid(lane) is True

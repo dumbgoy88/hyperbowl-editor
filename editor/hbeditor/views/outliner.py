@@ -126,8 +126,9 @@ class Outliner(QWidget):
                         text = "   " * depth + ("› " if depth else "") + node.label
                         kind = self.document.node_kind(key)
                         text += f"  ({kind})" if kind else ""
-                        if not kind and self.document.is_solid(key) is False:
-                            text += "  (not solid)"
+                        ghost = not kind and self.document.is_solid(key) is False
+                        if ghost:
+                            text += "  ◌ not solid"
                         item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
                         item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
@@ -136,6 +137,13 @@ class Outliner(QWidget):
                             item.setToolTip(0, f"{node.label}: {'a light' if kind == 'light' else 'an empty point'}, "
                                                "invisible in the game. Its orange marker shows in the 3D view only "
                                                "when selected or with View > Show Empty Points.")
+                        if ghost:  # same orange as the NOT SOLID switch in Properties
+                            font = item.font(0)
+                            font.setItalic(True)
+                            item.setFont(0, font)
+                            item.setForeground(0, QColor("#f0a070"))
+                            item.setToolTip(0, f"{node.label}: not solid, so the ball rolls straight through it. "
+                                               "Select it and click the switch at the top of Properties to change.")
                         if node.path in removed:
                             font = item.font(0)
                             font.setStrikeOut(True)

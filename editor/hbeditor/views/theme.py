@@ -34,6 +34,15 @@ QLineEdit, QSpinBox, QDoubleSpinBox {
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #58a2ba; }
 QPlainTextEdit#stageScript { font-family: "DejaVu Sans Mono"; }
 QLabel#propertyTitle { color: #b7eff8; font-size: 15px; font-weight: bold; }
+QPushButton#solidToggle {
+    font-size: 13px; font-weight: bold; text-align: left; padding: 10px 12px; border-radius: 5px;
+}
+QPushButton#solidToggle[state="solid"] { background: #1d4430; color: #c3f7d2; border: 2px solid #3fb950; }
+QPushButton#solidToggle[state="solid"]:hover { background: #255a3e; }
+QPushButton#solidToggle[state="ghost"] { background: #4a2b1c; color: #ffd8bf; border: 2px dashed #f0883e; }
+QPushButton#solidToggle[state="ghost"]:hover { background: #5e3824; }
+QPushButton#solidToggle[state="mixed"] { background: #3d371c; color: #f6e8a6; border: 2px solid #d29922; }
+QPushButton#solidToggle[state="mixed"]:hover { background: #4d4524; }
 QTabBar::tab { background: #1d2934; padding: 7px 12px; color: #a2b4c4; }
 QTabBar::tab:selected { background: #2b4354; color: #ebfaff; }
 QTabWidget::pane { border: 0; }

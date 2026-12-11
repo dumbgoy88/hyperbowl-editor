@@ -219,6 +219,22 @@ class Inspector(QScrollArea):
         widget.editingFinished.connect(update_text)
         return widget
 
+    def solid_toggle(self, keys: set, states: set) -> QPushButton:
+        """The collision switch: a big coloured button at the top of Properties (one click flips it; a mixed
+        selection becomes all solid). Applied to the level on Install (flags_after[1] bit 0, in-game test 11)."""
+        state = "solid" if states == {True} else "ghost" if states == {False} else "mixed"
+        text = {"solid": "■  SOLID: the ball and pins bump into it",
+                "ghost": "□  NOT SOLID: the ball rolls straight through",
+                "mixed": "◩  MIXED: click to make them all solid"}[state]
+        button = QPushButton(text)
+        button.setObjectName("solidToggle")
+        button.setProperty("state", state)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setToolTip("Collision. Click to switch whether the ball and pins bump into this or pass through "
+                          "it (like the game's trees, shadows and water). Applied to the level on Install.")
+        button.clicked.connect(lambda: self.document.set_solid(keys, state != "solid"))
+        return button
+
     def node_panel(self, nodes: dict) -> None:
         """Transform editor for native .dat nodes (pose about each node's pivot)."""
         from ..model.native_nodes import NodeEdit
@@ -231,10 +247,13 @@ class Inspector(QScrollArea):
         title = QLabel(next(iter(nodes.values())).label if len(nodes) == 1 else f"{len(nodes)} nodes selected")
         title.setObjectName("propertyTitle")
         layout.addWidget(title)
+        kinds = {self.document.node_kind(key) for key in nodes} - {""}
+        states = {self.document.is_solid(key) for key in nodes} - {None}
+        if states and not kinds:
+            layout.addWidget(self.solid_toggle(set(nodes), states))
         note = QLabel("Level geometry node (levelN.dat). Transforms are applied to the pack on Install.")
         note.setWordWrap(True)
         layout.addWidget(note)
-        kinds = {self.document.node_kind(key) for key in nodes} - {""}
         if kinds:
             what = ("a light" if kinds == {"light"} else "an empty point" if len(nodes) == 1
                     else "lights or empty points")
@@ -253,18 +272,6 @@ class Inspector(QScrollArea):
             ball.setWordWrap(True)
             ball.setStyleSheet("color: #8b949e")
             layout.addWidget(ball)
-        states = {self.document.is_solid(key) for key in nodes} - {None}
-        if states and not kinds:
-            from PySide6.QtWidgets import QCheckBox
-            solid = QCheckBox("Solid: the ball and pins bump into it")
-            solid.setToolTip("Untick to let the ball roll straight through (like the game's trees, shadows and "
-                             "water). Applied to the level on Install.")
-            solid.setTristate(len(states) > 1)
-            solid.setCheckState(Qt.CheckState.PartiallyChecked if len(states) > 1 else
-                                Qt.CheckState.Checked if states == {True} else Qt.CheckState.Unchecked)
-            keys = set(nodes)
-            solid.clicked.connect(lambda checked, keys=keys: self.document.set_solid(keys, bool(checked)))
-            layout.addWidget(solid)
         edits = {edit.path: edit for edit in self.document.project.node_edits}
 
         def pose(item):

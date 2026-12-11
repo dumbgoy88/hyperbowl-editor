@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from ..commands.document import Document
 from ..model.backend import Project
 from ..model.demo import template
+from ..model.spawn import spawn_check
 from ..model.stage import Diagnostic
 from ..viewport.widget import Viewport
 from .inspector import Inspector
@@ -47,6 +48,7 @@ class MainWindow(QMainWindow):
         self.script = Script(self.document)
         self.problems = QListWidget()
         self.problems.itemActivated.connect(self.jump_to_problem)
+        self.problems.itemClicked.connect(self.select_problem_node)
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(500)
@@ -643,6 +645,8 @@ class MainWindow(QMainWindow):
         self.validation_timer.stop()
         try:
             issues = self.document.backend.validate(self.document.project)
+            if advisory := spawn_check(self.document):
+                issues = (*issues, advisory)
         except (OSError, ValueError) as error:
             issues = (Diagnostic(0, str(error)),)
         self.script.diagnostics(issues)
@@ -651,7 +655,8 @@ class MainWindow(QMainWindow):
             prefix = f"Line {issue.line} · " if issue.line else ""
             item = QListWidgetItem(f"{prefix}{issue.severity.title()} · {issue.message}", self.problems)
             item.setToolTip(issue.message)
-            item.setForeground(QColor("#ff9ea5" if issue.severity == "error" else "#f5cd88"))
+            item.setForeground(QColor({"error": "#ff9ea5", "info": "#b8c9d8"}.get(issue.severity, "#f5cd88")))
+            item.setData(Qt.ItemDataRole.UserRole + 1, issue.node_name)
             item.setData(Qt.ItemDataRole.UserRole, issue.line)
         if not issues:
             item = QListWidgetItem("No validation issues", self.problems)
@@ -659,8 +664,13 @@ class MainWindow(QMainWindow):
         self.activity.setTabText(0, f"Problems ({len(issues)})")
         return issues
 
+    def select_problem_node(self, item):
+        if name := item.data(Qt.ItemDataRole.UserRole + 1):
+            self.document.reveal_node(name)
+
     def jump_to_problem(self, item: QListWidgetItem) -> None:
         line = item.data(Qt.ItemDataRole.UserRole)
+        self.select_problem_node(item)
         if line:
             self.script_dock.show()
             self.script.goto(line)

@@ -65,6 +65,7 @@ class Diagnostic:
     line: int  # one-based, zero for a document-wide diagnostic
     message: str
     severity: str = "error"
+    node_name: str | None = None
 
 
 @dataclass(frozen=True)

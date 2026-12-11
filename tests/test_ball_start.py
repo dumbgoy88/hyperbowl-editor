@@ -1,6 +1,7 @@
 """Moving the ball's start point also rewrites the lane's fly-through track that holds it (in-game test 11)."""
 from dataclasses import replace
 import os
+import re
 from pathlib import Path
 import shutil
 
@@ -64,3 +65,39 @@ def test_moving_the_ball_start_exports_the_lane_start_animation(tmp_path):
     assert "location 0.013971373 1.4507993 -10.402415;" in gaf
     last = gaf.rsplit("location", 1)[1].split(";")[0].split()
     assert float(last[2]) == pytest.approx(42.334473 + (25. - 39.27752), abs=1e-4)
+
+
+@pytest.mark.skipif(not (DATA / "level1.dat").is_file(), reason="requires Classic")
+def test_spawn_surface_and_solidity(qapp):
+    from hbeditor.commands.document import Document
+    from hbeditor.model.spawn import spawn_check
+
+    doc = Document(BACKENDS["native"].open_stage(DATA, 1))
+    first = spawn_check(doc)
+    assert first.node_name == "real_ball" and first.severity == "info"
+    ball = next(i for i in doc.node_items().values() if i.label == "real_ball")
+    x, y, z = ball.pivot
+    raised = replace(doc.project, node_edits=(NodeEdit(ball.path, (x, y + 6, z)),))
+    doc.change(raised, "Raise start")
+
+    def distance(issue):
+        return float(re.search(r"approximately ([\d.]+) units", issue.message)[1])
+
+    assert distance(spawn_check(doc)) == pytest.approx(distance(first) + 6)
+    doc.change(replace(raised, solidity=tuple((root.name, False) for root in doc.provider.pack.roots)), "Ghost")
+    ghost = spawn_check(doc)
+    assert ghost.severity == "warning" and "non-solid" in ghost.message and "no solid" in ghost.message
+    doc.undo.undo()
+    assert spawn_check(doc).severity == "info"
+
+
+@pytest.mark.skipif(not (DATA / "level3.dat").is_file(), reason="requires High Seas")
+def test_spawn_in_rocking_ship(qapp):
+    from hbeditor.commands.document import Document
+    from hbeditor.model.spawn import spawn_check
+
+    doc = Document(BACKENDS["native"].open_stage(DATA, 4))
+    issue = spawn_check(doc)
+    assert issue is not None and issue.severity == "info"
+    assert doc.reveal_node(issue.node_name)
+    assert doc.node_label(next(iter(doc.selection))).casefold() == "real_ball"

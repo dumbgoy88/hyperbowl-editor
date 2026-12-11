@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-10 22:42 EST** · **Four editor tools.** Jump between edits in Undo History, save named camera views,
+  measure clearance and grade between surfaces, and check the drop below the ball start in Problems.
+
 - **2026-12-10 22:37 EST** · **Roadmap: editor quality of life.** [The plan](docs/PLAN-editor-qol.md) lists what good
   editors have that this one doesn't yet, from a spline track tool to camera bookmarks. Also new: set the **fly
   speed** in the toolbar or with the wheel while flying.
@@ -182,7 +185,7 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
 
 In the viewport, Ctrl+Alt+1–9 saves a camera bookmark and Alt+1–9 recalls it.
 
-Open **View → Undo History** and click a row to jump to that edit.
+Open **View → Undo History** and click a row to jump to that edit. Click the ball-start row in **Problems** to select the spawn point.
 
 Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file. Unsaved work is
 autosaved every 90 seconds, and the editor offers to recover it after a crash.
@@ -191,6 +194,7 @@ autosaved every 90 seconds, and the editor offers to recover it after a crash.
 
 - **Save named camera views.** View → Bookmarks lets you recall, rename or delete views stored with the project.
 - **Measure clearances and grades.** Read distance in units, inches and ball diameters, plus rise, run and slope. The ruler identifies the ball model or fallback scale reference.
+- **Check the ball start.** Problems identifies the first solid surface below the ball centre, including hidden level geometry, and warns about non-solid surfaces or missing ground.
 - **Review edit history.** The Undo History dock lists undoable commands in order.
 
 Game-tested editing features ([test log](docs/progress/ingame.md)):

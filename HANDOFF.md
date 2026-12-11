@@ -7,6 +7,14 @@ If you're picking this up (new Claude session, Codex, or a human): read this fil
 then `git log --oneline`. Everything needed is in the repo. Game data is NOT committed (`research/` is gitignored)
 and is re-creatable with the commands below.
 
+## Editor quick wins (2026-12-10)
+
+View → Undo History navigates the document stack. Camera bookmarks are undoable project edits (slots 1–9).
+Measure (M) uses unsnapped surface hits and the common.dat ball diameter, with a scale-reference fallback.
+The Problems spawn advisory walks loaded level geometry with exported solidity rules, including the rocking
+ship parent on High Seas. It measures from the ball centre in the authored pose. See
+[the implementation and verification log](docs/progress/qol-quick-wins.md).
+
 ## Portable Linux editor
 
 Run `./tools/linux/build-appimage.sh` for the x86-64 AppImage. The pinned Python release, packager and runtime asset IDs are in that script. Wheel URLs and hashes are in `tools/linux/appimage-wheels.lock`. When adding a Qt module or plugin, update the build allowlists and check both X11 and Wayland. Verification details are in [the AppImage progress log](docs/progress/appimage.md). Releases: pushing a `v*` tag runs `.github/workflows/appimage.yml` (build, offscreen smoke test, GitHub Release); manual runs upload an artifact only.

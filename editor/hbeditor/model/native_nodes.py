@@ -46,6 +46,9 @@ def pose_matrix(position: Vec3, rotation: Vec3, scale: Vec3) -> np.ndarray:
 
 def applicable_roots(stage) -> list[str]:
     """Root names drawn by the stage: `load` records that are static (-1) or placed in a scene."""
+    # High Seas places real_ball inside the indexed rocking ship, which owns the lane.
+    ball_parents = {r.tokens[3] for r in stage.records if r.command == "placement" and len(r.tokens) >= 5
+                    and r.tokens[4].casefold() == "real_ball"}
     names = []
     for record in stage.records:
         if record.command != "load" or len(record.tokens) < 4:
@@ -54,7 +57,7 @@ def applicable_roots(stage) -> list[str]:
             index, scene = int(record.tokens[2]), int(record.tokens[3])
         except ValueError:
             continue
-        if index == -1 or scene >= 0:
+        if index == -1 or scene >= 0 or record.tokens[2] in ball_parents:
             names.append(record.tokens[1])
     return names
 

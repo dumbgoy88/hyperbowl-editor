@@ -10,7 +10,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 
 ## Order of work
 
-1. **Quick wins (in progress):** ruler and grade gauge · camera bookmarks · undo history panel · spawn check.
+1. **Quick wins (done):** ruler and grade gauge · camera bookmarks · undo history panel · spawn check.
 2. **Joining pieces exactly (next):** vertex snap · local axes and a movable pivot.
 3. **Spline track and rail tool**, starting with one S-bend tested in the real game (see the risks below).
 4. The rest, roughly by payoff per effort.
@@ -56,7 +56,7 @@ Duplicate and Duplicate Array, hide/isolate, frame selection, top/front/side pre
 
 | Idea | What it does | Effort | Status |
 |---|---|---|---|
-| **Spawn check** (both) | Before launching: is there solid ground under the ball start, and how far down? Shown in the Problems list; click to select. | S | In progress |
+| **Spawn check** (both) | Before launching: is there solid ground under the ball start, and how far down? Shown in the Problems list; click to select. | S | Done |
 | **Undo history panel** | Click any earlier step to go back to it. | S | Done |
 | Play from here | Test a late jump without bowling the whole lane first. | M | Idea |
 | Quick re-install key (F5) | Reinstall and relaunch in one key press. | M | Idea |

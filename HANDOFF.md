@@ -1,5 +1,7 @@
 # HANDOFF: start here
 
+> **Agents:** read [AGENTS.md](AGENTS.md) first. Two people push to `main`, and it sets the git rules.
+
 Goal: a **native desktop level editor (Python + PySide6)** for the original PC *HyperBowl Arcade Edition*
 (2001, not the Unity port), so people can build and modify bowling stages. Any custom level is only a test.
 

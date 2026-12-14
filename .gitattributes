@@ -1,0 +1,9 @@
+# Normalize line endings so Windows/Linux edits don't rewrite whole files
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.gaf binary
+*.dat binary
+*.enc binary
+*.zip binary

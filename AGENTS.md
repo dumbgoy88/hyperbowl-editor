@@ -4,7 +4,8 @@ Two people work on this repo: **dumbgoy88** and **OhioTapwater**. Each of them u
 Everyone commits straight to `main`. There are no feature branches or forks. So whenever you work here,
 someone else may be pushing to the same branch. Follow these rules exactly.
 
-Project context lives in [HANDOFF.md](HANDOFF.md). Read it after this file.
+Project context lives in [HANDOFF.md](HANDOFF.md). Read it after this file. It is one page and lists a short guide per
+component. Read the guide for the part you're changing, and leave the rest of `docs/` until you need it.
 
 ## Branch protection already on `main` (GitHub ruleset "Protect main")
 - Force-pushes are rejected. History cannot be rewritten.
@@ -27,14 +28,14 @@ before you start.
 ## While working
 - **Commit small and often.** Make one logical change per commit and write a message that says what
   changed and why. Push soon after you commit. Unpushed work that sits around turns into large conflicts.
-- **Test before every push.** Run the tests that cover what you changed (see Setup in HANDOFF.md).
+- **Test before every push.** Run the tests that cover what you changed (see Tests in HANDOFF.md).
   Never push code that breaks `pytest` or keeps the editor from starting.
 - **Stage files by name.** Do not run `git add -A` or `git add .`: they pick up test projects,
   scratch files, `.venv` and other junk. Never commit game data, `research/`, `*.hbproj` test files,
   secrets or large binaries.
 - **Leave git identity alone.** Don't change `user.name` or `user.email`. Commits should show which
   human they came from.
-- **Paths in HANDOFF.md** (`~/Games/Hyperbowl/...`) are dumbgoy88's machine. Ask your human where the
+- **Paths in HANDOFF.md and the guides** (`~/Games/Hyperbowl/...`) are dumbgoy88's machine. Ask your human where the
   game is installed on theirs. Ask before writing to an installed game's `Data/` folder, and back it up first.
 
 ## Pushing
@@ -49,8 +50,9 @@ re-test, then push again. **Never** use `--force`, `--force-with-lease`, or `git
 ## Resolving conflicts
 - Keep the intent of both sides. The other side's code was written on purpose by a collaborator.
   Do not simply take "ours" or "theirs" for a whole file.
-- `HANDOFF.md`, the README "Latest updates" list and `docs/progress/*.md` are logs that people add to.
+- The README "Latest updates" list and `docs/progress/*.md` are logs that people add to.
   On a conflict, keep **both** entries and order them by date/time (newest first in the README).
+- `HANDOFF.md` and the component guides describe the current state. Combine both sides' facts and drop stale lines.
 - If you can't tell how two changes should combine, stop and ask your human instead of guessing.
   To back out of a rebase, run `git rebase --abort`.
 - After resolving: `git add <files>` → `git rebase --continue` → run the tests → push.

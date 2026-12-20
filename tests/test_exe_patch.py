@@ -111,28 +111,34 @@ def test_game_menu_switch_patches_and_restores(qtbot, tmp_path, monkeypatch, ori
 
 @pytest.mark.skipif(not all(__import__("shutil").which(t) for t in ("clang", "lld-link", "llvm-dlltool", "wine")),
                     reason="needs clang, lld-link, llvm-dlltool and wine")
-def test_standalone_patcher_exe(tmp_path, original):
-    """tools/patcher builds a Windows patcher that matches the editor's patch, reverts, and refuses other exes."""
+def test_standalone_patchers(tmp_path, original):
+    """tools/patcher builds one Windows patcher per patch; they match the editor's patches, combine, revert, and
+    refuse other exes."""
     import subprocess
     root = Path(__file__).resolve().parents[1]
-    patcher = tmp_path / "patcher.exe"
-    subprocess.run(["bash", str(root / "tools/patcher/build.sh"), str(patcher)], check=True, capture_output=True)
+    subprocess.run(["bash", str(root / "tools/patcher/build.sh"), str(tmp_path / "bin")], check=True,
+                   capture_output=True)
+    camera, controller = (tmp_path / "bin" / f"HyperBowl-{n}-Patcher.exe" for n in ("Seamless-Camera", "Controller"))
     exe = tmp_path / "Hyperbowl_unpacked.exe"
     exe.write_bytes(original)
     # a prefix of its own (kept between runs), so the test never touches the user's Wine prefixes
     env = dict(os.environ, WINEDEBUG="-all", WINEPREFIX=str(root / ".pytest_cache" / "wineprefix"))
 
-    def run(*args):
-        return subprocess.run(["wine", str(patcher), *args], cwd=tmp_path, env=env, capture_output=True,
+    def run(patcher, *args):
+        return subprocess.run(["wine", str(patcher), str(exe), *args], cwd=tmp_path, env=env, capture_output=True,
                               timeout=120).returncode
 
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
-    assert run("/yes", "/quiet") == 0 and digest(exe) == P.PATCHED_SHA256
+    assert run(camera, "/yes", "/quiet") == 0 and digest(exe) == P.PATCHED_SHA256
     assert digest(tmp_path / "Hyperbowl_unpacked.original.exe") == P.EXE_SHA256
-    assert run("/quiet") == 1 and digest(exe) == P.PATCHED_SHA256      # not confirmed: unchanged
-    assert run("/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256  # removes it
+    assert run(camera, "/quiet") == 1 and digest(exe) == P.PATCHED_SHA256      # not confirmed: unchanged
+    assert run(controller, "/yes", "/quiet") == 0                             # adds to the camera patch
+    both = P.set_patch(P.set_patch(original, "seamless_camera", True), "xinput", True)
+    assert exe.read_bytes() == both
+    assert run(camera, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
+    assert run(controller, "/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256
     exe.write_bytes(original[:-1] + b"x")
-    assert run("/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
+    assert run(controller, "/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
 
 
 def test_patcher_header_matches_exe_patch(original):
@@ -142,10 +148,92 @@ def test_patcher_header_matches_exe_patch(original):
     header = (root / "tools/patcher/patch_data.h").read_text()
     arrays = {name: bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})\b", body))
               for name, body in re.findall(r"(\w+)\[\d*\] = \{(.*?)\};", header, re.S)}
-    patched = P.set_seamless_camera(original, True)
-    for i, (va, size) in enumerate(((P.HOOK, 5), (P.CAVE, P.CAVE_SIZE))):
-        offset = P._va_to_offset(original, va)
-        assert f"{{0x{offset:x}u, {size}u, SPAN{i}_BEFORE, SPAN{i}_AFTER}}" in header
-        assert arrays[f"SPAN{i}_BEFORE"] == original[offset:offset + size]
-        assert arrays[f"SPAN{i}_AFTER"] == patched[offset:offset + size]
-    assert arrays["PATCHED_SHA"].hex() == P.PATCHED_SHA256 and arrays["ORIGINAL_SHA"].hex() == P.EXE_SHA256
+    assert arrays["ORIGINAL_SHA"].hex() == P.EXE_SHA256
+    for p, (name, patch) in enumerate(P.PATCHES.items()):
+        assert f"#define PATCH_{name.upper()} {p}" in header
+        for s, (address, before, after) in enumerate(patch.spans()):
+            offset = P._va_to_offset(original, address)
+            assert f"{{{p}, 0x{offset:x}u, {len(before)}u, P{p}S{s}_BEFORE, P{p}S{s}_AFTER}}" in header
+            assert arrays[f"P{p}S{s}_BEFORE"] == original[offset:offset + len(before)] == before
+            assert arrays[f"P{p}S{s}_AFTER"] == after
+
+
+def _mouse_total(data, x, y, start=(5, 7), connected=True, xinput=True):
+    """Run the patched end of the mouse-total function (0x43DD97) with a fake XInputGetState; returns (x, y, state)."""
+    unicorn = pytest.importorskip("unicorn")
+    from unicorn import x86_const as R
+    pe = struct.unpack_from("<I", data, 0x3C)[0]
+    table = pe + 24 + struct.unpack_from("<H", data, pe + 20)[0]
+    uc = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_32)
+    uc.mem_map(0x400000, 0x180000)
+    for i in range(struct.unpack_from("<H", data, pe + 6)[0]):
+        _, _, va, size, raw = struct.unpack_from("<8sIIII", data, table + 40 * i)
+        uc.mem_write(0x400000 + va, data[raw:raw + size])
+    work, stack, done = 0x10000000, 0x1000F000, 0x10004000
+    uc.mem_map(work, 0x10000)
+    total = work + 0x100
+    uc.mem_write(total, struct.pack("<iii", *start, 0))
+    # fake XInputGetState(index, state): stdcall, fills sThumbLX/LY
+    get_state = work + 0x200
+    code = (b"\x8b\x44\x24\x08" + b"\x66\xc7\x40\x08" + struct.pack("<h", x) + b"\x66\xc7\x40\x0a"
+            + struct.pack("<h", y) + b"\x31\xc0\xc2\x08\x00") if connected else b"\xb8\x8f\x04\x00\x00\xc2\x08\x00"
+    uc.mem_write(get_state, code)
+    # LoadLibraryA / GetProcAddress through the import table: hand back the fake (or fail)
+    library = work + 0x300
+    uc.mem_write(library, (b"\xb8" + struct.pack("<I", 0x12340000 if xinput else 0) + b"\xc2\x04\x00"))
+    proc = work + 0x400
+    uc.mem_write(proc, b"\xb8" + struct.pack("<I", get_state) + b"\xc2\x08\x00")
+    uc.mem_write(P.LOAD_LIBRARY, struct.pack("<I", library))
+    uc.mem_write(P.GET_PROC_ADDRESS, struct.pack("<I", proc))
+    # the stack at the hook: saved edi, saved esi, 16 bytes of locals, return address, the argument
+    esp = stack - 0x40
+    uc.mem_write(esp, struct.pack("<II", 0xEEEE, 0x5555) + bytes(16) + struct.pack("<II", done, total))
+    uc.reg_write(R.UC_X86_REG_ESP, esp)
+    uc.reg_write(R.UC_X86_REG_EDI, total)
+    for _ in range(2):  # the second frame uses the cached XInputGetState
+        uc.mem_write(total, struct.pack("<iii", *start, 0))
+        uc.reg_write(R.UC_X86_REG_ESP, esp)
+        uc.reg_write(R.UC_X86_REG_EDI, total)
+        uc.emu_start(P.XHOOK, done, count=500)
+        assert uc.reg_read(R.UC_X86_REG_ESP) == esp + 0x1C + 4  # ret 4 popped like the original
+        assert (uc.reg_read(R.UC_X86_REG_EDI), uc.reg_read(R.UC_X86_REG_ESI)) == (0xEEEE, 0x5555)
+    gx, gy, _ = struct.unpack("<iii", uc.mem_read(total, 12))
+    return gx, gy, struct.unpack("<I", uc.mem_read(P.XSTATE, 4))[0]
+
+
+def test_left_stick_adds_to_the_trackball_total(original):
+    patched = P.set_patch(original, "xinput", True)
+    gx, gy, state = _mouse_total(patched, 32767, 32767)
+    assert (gx, gy) == (5 + 31, 7 - 31) and state not in (0, 1)   # right and up = mouse right and forward
+    assert _mouse_total(patched, -32768, -16384)[:2] == (5 - 32, 7 + 16)
+    assert _mouse_total(patched, 7000, -7000)[:2] == (5, 7)        # inside the dead zone
+    assert _mouse_total(patched, 9000, 0, connected=False)[:2] == (5, 7)
+    gx, gy, state = _mouse_total(patched, 9000, 0, xinput=False)
+    assert (gx, gy, state) == (5, 7, 1)                          # no XInput: tried once, then left alone
+
+
+def test_patches_combine_and_revert(original):
+    both = P.set_patch(P.set_patch(original, "xinput", True), "seamless_camera", True)
+    assert P.patch_state(both, "xinput") and P.patch_state(both, "seamless_camera")
+    assert P.original_of(both) == original
+    assert P.set_patch(P.set_patch(both, "xinput", False), "seamless_camera", False) == original
+    assert hashlib.sha256(P.set_patch(original, "seamless_camera", True)).hexdigest() == P.PATCHED_SHA256
+
+
+def test_game_menu_controller_switch_keeps_the_true_original(qtbot, tmp_path, monkeypatch, original):
+    from PySide6.QtWidgets import QMessageBox
+    from hbeditor.views.window import MainWindow
+    data = tmp_path / "game" / "Data"
+    data.mkdir(parents=True)
+    exe = data.parent / "Hyperbowl_unpacked.exe"
+    exe.write_bytes(P.set_patch(original, "seamless_camera", True))   # already has the camera patch
+    window = MainWindow()
+    qtbot.addWidget(window)
+    workflow = window.workflow
+    monkeypatch.setattr(type(workflow), "target", property(lambda self: data))
+    monkeypatch.setattr(type(workflow), "backups", property(lambda self: tmp_path / "backups"))
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    assert workflow.exe_patch("xinput") is False and workflow.exe_patch("seamless_camera") is True
+    window.controller_support.trigger()
+    assert workflow.exe_patch("xinput") is True and workflow.exe_patch("seamless_camera") is True
+    assert (tmp_path / "backups" / "Hyperbowl_unpacked.original.exe").read_bytes() == original

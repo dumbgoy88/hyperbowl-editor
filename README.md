@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 21:17 EST** · **Controller support.** *Game → Controller Support* (or `HyperBowl-Controller-Patcher.exe`
+  from `tools/patcher`) lets the left stick of an Xbox-style controller roll the ball like the trackball. Checked
+  in-game with a virtual controller.
+
 - **2026-12-19 20:45 EST** · **Stand-alone camera patcher.** `tools/patcher` builds a 9 KB Windows program that gives
   any player's original `Hyperbowl_unpacked.exe` seamless camera turning (and removes it again).
   [Download it](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/camera-patcher-1.0); details in

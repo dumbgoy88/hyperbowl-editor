@@ -179,3 +179,16 @@ small turns are unchanged, a ball circling 400 frames never swings back. In-game
 drove the ball through a clean full circle, so the wrap itself was not seen on screen. A first build of the patch
 wrote a 20-byte-short exe (the game still ran); the test now checks size and exact revert. Restored the user's exe
 and Classic files (checksums match before).
+
+## Test 19 (2026-12-19): PASS. The `xinput` exe patch lets a controller's left stick roll the ball
+Exe: the game reads the trackball as a DirectInput mouse in buffered mode. 0x43DD10 (called once a frame from the
+main loop at 0x43BFC8) sums the buffered x/y/z motion into an int[3] that 0x437DE0 applies. The patch jumps from
+the function's epilogue (0x43DD97) to code in the `.text` padding (0x4960D0) that loads XInputGetState once (game's
+own LoadLibraryA/GetProcAddress; the pointer is cached in `.ray` at 0x570F40, 1 = unavailable) and adds controller
+1's left stick (dead zone 7849, /1024, so up to 31 counts per frame; up = forward) to that total.
+`tests/test_exe_patch.py` runs it in `unicorn` with a fake XInputGetState (directions, dead zone, no controller,
+no XInput). In-game, with no physical pad: a virtual Xbox 360 pad (`python-evdev` uinput, 045e:028e). A probe exe
+under the game's Wine prefix read it through xinput1_3 (stick up = +Y). Classic from the disc, exe with only the
+`xinput` patch: stick fully forward, no mouse input, sent the ball down the lane into the pins (9 down) in about
+1.5 s; stick forward + right rolled it diagonally right off the lane. Restored the user's exe (camera patch) and
+Classic files (checksums match before).

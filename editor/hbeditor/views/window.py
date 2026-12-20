@@ -220,19 +220,29 @@ class MainWindow(QMainWindow):
         game.addAction(install)
         game.addAction(self.action("Restore Originals…", workflow.restore))
         game.addSeparator()
-        seamless = self.action("Seamless Camera Turning (Patches the Game)", workflow.set_seamless_camera)
-        seamless.setCheckable(True)
-        seamless.setToolTip("For stages where the camera turns with the ball: keep turning smoothly all the way "
-                            "round instead of swinging back at straight backwards.")
-        game.addAction(seamless)
-        self.seamless_camera = seamless
+        patches = {}
+        for name, label, tip in (
+            ("seamless_camera", "Seamless Camera Turning (Patches the Game)",
+             "For stages where the camera turns with the ball: keep turning smoothly all the way round instead "
+             "of swinging back at straight backwards."),
+            ("xinput", "Controller Support (Patches the Game)",
+             "The left stick of an Xbox-style (XInput) controller rolls the ball, like the trackball or mouse."),
+        ):
+            action = self.action(label, lambda on, name=name: workflow.set_exe_patch(name, on))
+            action.setCheckable(True)
+            action.setToolTip(tip)
+            game.addAction(action)
+            patches[name] = action
+        self.seamless_camera = patches["seamless_camera"]
+        self.controller_support = patches["xinput"]
 
         def show_game_menu() -> None:
-            state = workflow.seamless_camera()
-            seamless.setEnabled(state is not None)
-            seamless.blockSignals(True)
-            seamless.setChecked(bool(state))
-            seamless.blockSignals(False)
+            for name, action in patches.items():
+                state = workflow.exe_patch(name)
+                action.setEnabled(state is not None)
+                action.blockSignals(True)
+                action.setChecked(bool(state))
+                action.blockSignals(False)
 
         game.aboutToShow.connect(show_game_menu)
 

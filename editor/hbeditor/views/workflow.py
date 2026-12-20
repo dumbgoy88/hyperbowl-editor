@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPushButton, QWidget,
 )
 
-from hbtools.exe_patch import PatchError, seamless_camera_state, set_seamless_camera
+from hbtools.exe_patch import PatchError, original_of, patch_state, set_patch
 
 from ..io.install import install_files, latest_backup, restore_files, targets
 from ..io.project import atomic_write, load_project, save_project
@@ -377,25 +377,39 @@ class Workflow(QObject):
     def game_exe(self) -> Path:
         return self.target.parent / "Hyperbowl_unpacked.exe"
 
-    def seamless_camera(self) -> bool | None:
-        """Whether the game exe has the seamless camera patch (None: no exe, or one the patch doesn't know)."""
+    EXE_PATCHES = {
+        "seamless_camera": (
+            "Seamless camera turning",
+            "Patch the game so a camera that turns with the ball keeps turning smoothly past straight backwards, "
+            "instead of swinging back the long way?\n\nStages whose camera faces down the lane are not affected.",
+            "Seamless camera turning is on.", "Seamless camera turning is off."),
+        "xinput": (
+            "Controller support",
+            "Patch the game so the left stick of an Xbox-style (XInput) controller rolls the ball, like the "
+            "trackball or mouse?\n\nThe mouse keeps working, and without a controller nothing changes.",
+            "Controller support is on: the left stick rolls the ball.", "Controller support is off."),
+    }
+
+    def exe_patch(self, name: str) -> bool | None:
+        """Whether the game exe has a patch (None: no exe, or not the version the patches know)."""
         try:
-            return seamless_camera_state(self.game_exe.read_bytes())
+            data = self.game_exe.read_bytes()
+            return patch_state(data, name) if original_of(data) is not None else None
         except (OSError, ValueError):
             return None
 
-    def set_seamless_camera(self, on: bool) -> None:
+    def set_exe_patch(self, name: str, on: bool) -> None:
+        title, question, done_on, done_off = self.EXE_PATCHES[name]
         try:
             exe = self.game_exe
             data = exe.read_bytes()
-            if seamless_camera_state(data) is None:
-                raise PatchError(f"{exe.name} isn't the game version the camera patch was made for.")
+            original = original_of(data)
+            if original is None:
+                raise PatchError(f"{exe.name} isn't the game version the patches were made for.")
             if on and QMessageBox.question(
-                self.window, "Seamless camera turning",
-                "Patch the game so a camera that turns with the ball keeps turning smoothly past straight "
-                "backwards, instead of swinging back the long way?\n\n"
-                f"This changes {exe} (a copy is kept in the backups folder). Stages whose camera faces down the "
-                "lane are not affected. Players of your stage need the same patch to see it.",
+                self.window, title,
+                f"{question}\n\nThis changes {exe} (a copy of the original is kept in the backups folder). "
+                "Players of your stage need the same patch.",
                 BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel,
             ) != BUTTON.Yes:
                 return
@@ -403,12 +417,17 @@ class Workflow(QObject):
                 self.backups.mkdir(parents=True, exist_ok=True)
                 copy = self.backups / f"{exe.stem}.original{exe.suffix}"
                 if not copy.exists():
-                    atomic_write(copy, data)
-            atomic_write(exe, set_seamless_camera(data, on))
-            self.window.note("Seamless camera turning is on." if on else "Seamless camera turning is off "
-                             "(the game exe is back to the original).")
+                    atomic_write(copy, original)
+            atomic_write(exe, set_patch(data, name, on))
+            self.window.note(done_on if on else done_off)
         except (OSError, ValueError) as error:
             self.fail(error)
+
+    def seamless_camera(self) -> bool | None:
+        return self.exe_patch("seamless_camera")
+
+    def set_seamless_camera(self, on: bool) -> None:
+        self.set_exe_patch("seamless_camera", on)
 
     def preferences(self) -> None:
         window = QDialog(self.window)

@@ -1,17 +1,20 @@
-/* HyperBowl Seamless Camera Patcher: adds (or removes) the seamless camera patch in Hyperbowl_unpacked.exe.
+/* HyperBowl patchers: add (or remove) one patch in Hyperbowl_unpacked.exe. build.sh builds one exe per patch
+ * (-DPATCH=PATCH_SEAMLESS_CAMERA or PATCH_XINPUT); see tools/hbtools/exe_patch.py for what each one does.
  *
- * The follow camera of stages that set `lock_forward 0` swings back the long way when the ball heads past straight
- * backwards. The patch makes it turn the short way, so it can keep circling. See tools/hbtools/exe_patch.py.
- *
- * Usage: put this next to Hyperbowl_unpacked.exe and run it, drag the exe onto it, or run
- *     HyperBowl-Seamless-Camera-Patcher.exe [path\to\Hyperbowl_unpacked.exe] [/yes] [/quiet]
+ * Usage: put the patcher next to Hyperbowl_unpacked.exe and run it, drag the exe onto it, or run
+ *     <patcher>.exe [path\to\Hyperbowl_unpacked.exe] [/yes] [/quiet]
  * /yes answers Yes to the question, /quiet shows no windows (result in the exit code: 0 done, 1 cancelled,
- * 2 error). Only the exact original exe (SHA-256 checked) is patched; a copy is kept as
- * Hyperbowl_unpacked.original.exe. Run it on a patched exe to remove the patch.
+ * 2 error). The exe must be the original (SHA-256 checked) apart from the known patches, which are left as they
+ * are, so the patches combine. A copy of the original is kept as Hyperbowl_unpacked.original.exe. Run the
+ * patcher again to remove its patch.
  *
  * Freestanding Win32 (no C runtime, no Windows headers): built by build.sh with clang + lld-link.
  */
 #include "patch_data.h"
+
+#ifndef PATCH
+#define PATCH PATCH_SEAMLESS_CAMERA
+#endif
 
 typedef unsigned short wchar;
 typedef void *HANDLE;
@@ -54,7 +57,30 @@ IMPORT wchar **WINAPI CommandLineToArgvW(const wchar *, int *);
 #define MOVEFILE_WRITE_THROUGH 8u
 
 #define PATH_MAX_CHARS 1024
+#if PATCH == PATCH_SEAMLESS_CAMERA
 static const wchar TITLE[] = u"HyperBowl Seamless Camera Patcher";
+static const wchar ASK_ON[] =
+    u"Patch HyperBowl for seamless camera turning?\n\n"
+    u"On stages where the camera turns with the ball, it will keep turning smoothly all the way round instead of "
+    u"swinging back when the ball heads backwards. Other stages play as before.\n\n"
+    u"A copy of the original is kept as Hyperbowl_unpacked.original.exe.";
+static const wchar ASK_OFF[] = u"This HyperBowl already has seamless camera turning.\n\nRemove the patch?";
+static const wchar DONE_ON[] = u"Done. Seamless camera turning is on.\n\nRun the patcher again to remove it.";
+static const wchar DONE_OFF[] = u"Done. Seamless camera turning is removed.";
+#elif PATCH == PATCH_XINPUT
+static const wchar TITLE[] = u"HyperBowl Controller Patcher";
+static const wchar ASK_ON[] =
+    u"Patch HyperBowl for controller support?\n\n"
+    u"The left stick of an Xbox-style (XInput) controller will roll the ball, like the trackball or mouse. "
+    u"The mouse keeps working, and without a controller nothing changes.\n\n"
+    u"A copy of the original is kept as Hyperbowl_unpacked.original.exe.";
+static const wchar ASK_OFF[] = u"This HyperBowl already has controller support.\n\nRemove the patch?";
+static const wchar DONE_ON[] = u"Done. Controller support is on: the left stick rolls the ball.\n\n"
+                               u"Run the patcher again to remove it.";
+static const wchar DONE_OFF[] = u"Done. Controller support is removed.";
+#else
+#error unknown PATCH
+#endif
 static int quiet, yes;
 
 /* The compiler may emit calls to these. */
@@ -187,18 +213,53 @@ static void find_exe(wchar *path) {
          u"Hyperbowl_unpacked.exe) and run it again, or drag Hyperbowl_unpacked.exe onto the patcher.");
 }
 
-static void apply(unsigned char *data, int on) {
+/* 1 patched, 0 not, -1 mixed (unknown file) */
+static int state_of(const unsigned char *data, int patch) {
+    unsigned i;
+    int on = 1, off = 1;
+    for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++) {
+        if (SPANS[i].patch != patch) continue;
+        if (!same(data + SPANS[i].offset, SPANS[i].after, SPANS[i].size)) on = 0;
+        if (!same(data + SPANS[i].offset, SPANS[i].before, SPANS[i].size)) off = 0;
+    }
+    return on ? 1 : off ? 0 : -1;
+}
+
+static void apply(unsigned char *data, int patch, int on) {
     unsigned i;
     for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++)
-        memcpy(data + SPANS[i].offset, on ? SPANS[i].after : SPANS[i].before, SPANS[i].size);
+        if (SPANS[i].patch == patch)
+            memcpy(data + SPANS[i].offset, on ? SPANS[i].after : SPANS[i].before, SPANS[i].size);
+}
+
+/* Turn every patch that is on off and back on again around a check that the rest is the original. */
+static int is_original_apart_from_patches(unsigned char *data, unsigned size) {
+    int states[PATCH_COUNT], p, ok;
+    unsigned char digest[32];
+    for (p = 0; p < PATCH_COUNT; p++) {
+        states[p] = state_of(data, p);
+        if (states[p] < 0) return 0;
+    }
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 0);
+    sha256(data, size, digest);
+    ok = same(digest, ORIGINAL_SHA, 32);
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 1);
+    return ok;
+}
+
+static int write_original(const wchar *path, unsigned char *data, unsigned size) {
+    int states[PATCH_COUNT], p, ok;
+    for (p = 0; p < PATCH_COUNT; p++) { states[p] = state_of(data, p); if (states[p]) apply(data, p, 0); }
+    ok = write_all(path, data, size, CREATE_NEW);
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 1);
+    return ok;
 }
 
 void start(void) {
     static wchar exe[PATH_MAX_CHARS], temp[PATH_MAX_CHARS], backup[PATH_MAX_CHARS];
-    unsigned char digest[32];
     unsigned size = 0, i;
     unsigned char *data;
-    int argc = 0, on = 0;
+    int argc = 0, on;
     wchar **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
     exe[0] = 0;
@@ -212,33 +273,21 @@ void start(void) {
     data = read_all(exe, &size);
     if (!data) fail(u"Couldn't read Hyperbowl_unpacked.exe. Is the game running, or the file in use?");
     if (size != EXE_SIZE) fail(u"This isn't the Hyperbowl_unpacked.exe the patch was made for (wrong size).");
-    sha256(data, size, digest);
-    if (same(digest, ORIGINAL_SHA, 32)) on = 1;
-    else if (same(digest, PATCHED_SHA, 32)) on = 0;
-    else fail(u"This Hyperbowl_unpacked.exe is a different version (or already changed by another patch), "
-              u"so it was left alone.");
+    if (!is_original_apart_from_patches(data, size))
+        fail(u"This Hyperbowl_unpacked.exe is a different version (or changed by something else), "
+             u"so it was left alone.");
+    on = !state_of(data, PATCH);
 
-    if (say(on ? u"Patch HyperBowl for seamless camera turning?\n\n"
-                 u"On stages where the camera turns with the ball, it will keep turning smoothly all the way "
-                 u"round instead of swinging back when the ball heads backwards. Other stages play as before.\n\n"
-                 u"A copy of the original is kept as Hyperbowl_unpacked.original.exe."
-               : u"This HyperBowl already has seamless camera turning.\n\nRemove the patch?",
-            MB_YESNO | MB_ICONQUESTION) != IDYES)
-        ExitProcess(1);
+    if (say(on ? ASK_ON : ASK_OFF, MB_YESNO | MB_ICONQUESTION) != IDYES) ExitProcess(1);
 
-    apply(data, on);
-    sha256(data, size, digest);
-    if (!same(digest, on ? PATCHED_SHA : ORIGINAL_SHA, 32)) fail(u"Internal check failed; nothing was changed.");
-
-    if (on) {  /* keep the original (written before any change; an existing copy is kept) */
+    if (on) {  /* keep the original, written before any change; an existing copy is kept */
         backup[0] = 0; wcat(backup, exe); folder_of(backup); wcat(backup, u"Hyperbowl_unpacked.original.exe");
-        if (!exists(backup)) {
-            apply(data, 0);
-            if (!write_all(backup, data, size, CREATE_NEW))
-                fail(u"Couldn't save a copy of the original exe; nothing was changed.");
-            apply(data, 1);
-        }
+        if (!exists(backup) && !write_original(backup, data, size))
+            fail(u"Couldn't save a copy of the original exe; nothing was changed.");
     }
+    apply(data, PATCH, on);
+    if (state_of(data, PATCH) != on || !is_original_apart_from_patches(data, size))
+        fail(u"Internal check failed; nothing was changed.");
     temp[0] = 0; wcat(temp, exe); wcat(temp, u".patching");
     if (!write_all(temp, data, size, CREATE_ALWAYS)) {
         DeleteFileW(temp);
@@ -249,8 +298,6 @@ void start(void) {
         DeleteFileW(temp);
         fail(u"Couldn't replace Hyperbowl_unpacked.exe. Close the game and try again. Nothing was changed.");
     }
-    say(on ? u"Done. Seamless camera turning is on.\n\nRun the patcher again to remove it."
-           : u"Done. The patch is removed; Hyperbowl_unpacked.exe is the original again.",
-        MB_OK | MB_ICONINFO);
+    say(on ? DONE_ON : DONE_OFF, MB_OK | MB_ICONINFO);
     ExitProcess(0);
 }

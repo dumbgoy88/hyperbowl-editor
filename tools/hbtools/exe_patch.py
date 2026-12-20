@@ -10,9 +10,11 @@ step at 0x401EEE jumps to a cave in the `.ray` section (unused bytes after the r
 `xinput`: controller support. Once a frame the game sums the buffered DirectInput mouse motion into an x/y/z total
 (0x43DD10, called from the main loop at 0x43BFC8; the trackball is a mouse). The patch adds controller 1's left
 stick to that total before the function returns, so the stick rolls the ball like the trackball (it follows
-`trackball_force`). XInput is loaded on first use with the game's own LoadLibraryA/GetProcAddress (xinput1_4,
+`trackball_force`). The stick is a speed, like moving a mouse steadily: STICK_SPEED counts per second at full tilt,
+by elapsed time (timeGetTime), so the frame rate doesn't change how hard it pushes. XInput is loaded on first use with the game's own LoadLibraryA/GetProcAddress (xinput1_4,
 then xinput1_3, then xinput9_1_0); without a controller nothing changes. Code: unused padding at the end of
-`.text` (0x4960D0, after the last code at 0x4960C9); the cached function pointer lives in `.ray` (writable).
+`.text` (0x4960D0, after the last code at 0x4960C9); its data (function pointer, clock, remainders, names) lives
+in `.ray` (writable, 0x570F40).
 """
 from __future__ import annotations
 
@@ -40,11 +42,20 @@ XHOOK = 0x43DD97         # pop edi ; pop esi ; add esp, 10h  (then ret 4): the e
 XHOOK_BYTES = bytes.fromhex("5f5e83c410")
 XCODE = 0x4960D0         # .text padding up to 0x496200
 XCODE_SIZE = 0x130
-XSTATE = 0x570F40        # .ray: XInputGetState pointer once loaded (1 = not available)
+XSTATE = 0x570F40        # .ray data: XInputGetState pointer once loaded (1 = not available), then
+XLAST = XSTATE + 4       #   the last poll time (timeGetTime, ms),
+XACC = XSTATE + 8        #   x and y remainders (stick units x ms),
+XSTRINGS = XSTATE + 0x10 #   and the DLL/function names
+XDATA_SIZE = 0x50
+TIME_GET_TIME = 0x4972A4
 LOAD_LIBRARY = 0x497174  # import address table entries
 GET_PROC_ADDRESS = 0x4970E0
 STICK_DEAD_ZONE = 7849   # XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE
-STICK_SHIFT = 10         # stick (+-32767) / 1024 = up to 31 mouse counts per frame
+STICK_SPEED = 600        # mouse counts per second at full stick (a brisk, steady trackball push)
+STICK_RANGE = 32767 - STICK_DEAD_ZONE
+STICK_DIVISOR = STICK_RANGE * 1000 // STICK_SPEED   # (stick beyond the dead zone) x ms / this = counts
+MAX_STEP_MS = 50         # a long frame (loading, a pause) counts as 50 ms, so a held stick can't fling the ball
+XINPUT_NAMES = [b"xinput1_4.dll\0", b"xinput1_3.dll\0", b"xinput9_1_0.dll\0", b"XInputGetState\0"]
 
 
 class PatchError(ValueError):
@@ -144,16 +155,28 @@ def _camera_code() -> bytes:
     return code + bytes(CAVE_SIZE - len(code))
 
 
+def _xinput_addresses() -> list[int]:
+    addresses, at = [], XSTRINGS
+    for name in XINPUT_NAMES:
+        addresses.append(at)
+        at += len(name)
+    assert at <= XSTATE + XDATA_SIZE
+    return addresses
+
+
+def _xinput_data() -> bytes:
+    data = bytes(XSTRINGS - XSTATE) + b"".join(XINPUT_NAMES)
+    return data + bytes(XDATA_SIZE - len(data))
+
+
 def _xinput_code() -> bytes:
-    """On entry (from XHOOK): edi = the int[3] mouse total (x, y, z), the stack as at the hook."""
+    """On entry (from XHOOK): edi = the int[3] mouse total (x, y, z), the stack as at the hook.
+
+    Adds the left stick at STICK_SPEED counts/s at full tilt, by elapsed time (frame-rate independent, like a
+    mouse), keeping the fractions between frames."""
     a = Asm(XCODE)
-    names = [b"xinput1_4.dll\0", b"xinput1_3.dll\0", b"xinput9_1_0.dll\0", b"XInputGetState\0"]
-    strings = XCODE + XCODE_SIZE - sum(map(len, names))
-    addresses = []
-    for name in names:
-        addresses.append(strings)
-        strings += len(name)
-    state = struct.pack("<I", XSTATE)
+    addresses = _xinput_addresses()
+    state, last = struct.pack("<I", XSTATE), struct.pack("<I", XLAST)
 
     a.emit(b"\x60")                                         # pushad
     a.emit(b"\xa1" + state)                                 # mov eax, [XSTATE]
@@ -175,7 +198,7 @@ def _xinput_code() -> bytes:
     a.jump(b"\x75", "store")
     a.label("missing")
     a.emit(b"\xc7\x05" + state + struct.pack("<I", 1))      # mov dword [XSTATE], 1
-    a.jump(b"\xeb", "done")
+    a.jump32(b"\xe9", "done")
     a.label("store")
     a.emit(b"\xa3" + state)                                 # mov [XSTATE], eax
     a.label("have")
@@ -184,21 +207,45 @@ def _xinput_code() -> bytes:
     a.emit(b"\x6a\x00")                                     # push 0           controller 1
     a.emit(b"\xff\xd0")                                     # call eax         (stdcall)
     a.emit(b"\x85\xc0")
-    a.jump(b"\x75", "restore")                              # not connected
+    a.jump32(b"\x0f\x85", "restore")                         # not connected
+    a.emit(b"\xff\x15" + struct.pack("<I", TIME_GET_TIME))  # call [timeGetTime]
+    a.emit(b"\x8b\x0d" + last)                              # mov ecx, [XLAST]
+    a.emit(b"\xa3" + last)                                  # mov [XLAST], eax
+    a.emit(b"\x29\xc8")                                     # sub eax, ecx     ms since the last poll
+    a.emit(b"\x85\xc9")                                     # test ecx, ecx    first poll: no time yet
+    a.jump(b"\x75", "timed")
+    a.emit(b"\x31\xc0")                                     # xor eax, eax
+    a.label("timed")
+    a.emit(b"\x83\xf8" + bytes([MAX_STEP_MS]))              # cmp eax, MAX (unsigned: a backwards clock too)
+    a.jump(b"\x76", "step")
+    a.emit(b"\xb8" + struct.pack("<I", MAX_STEP_MS))        # mov eax, MAX
+    a.label("step")
+    a.emit(b"\x89\xc3")                                     # mov ebx, eax     ms
 
-    def stick(offset: int, tag: str) -> None:
+    def stick(offset: int, accumulator: int, tag: str) -> None:
         a.emit(b"\x0f\xbf\x44\x24" + bytes([offset]))       # movsx eax, word [esp+offset]
         a.emit(b"\x3d" + struct.pack("<i", STICK_DEAD_ZONE))  # cmp eax, DZ
-        a.jump(b"\x7d", f"{tag}ok")                         # jge ok
+        a.jump(b"\x7e", f"{tag}low")
+        a.emit(b"\x2d" + struct.pack("<i", STICK_DEAD_ZONE))  # sub eax, DZ
+        a.jump(b"\xeb", f"{tag}scale")
+        a.label(f"{tag}low")
         a.emit(b"\x3d" + struct.pack("<i", -STICK_DEAD_ZONE))
-        a.jump(b"\x7e", f"{tag}ok")                         # jle ok
+        a.jump(b"\x7c", f"{tag}neg")
         a.emit(b"\x31\xc0")                                 # xor eax, eax     inside the dead zone
-        a.label(f"{tag}ok")
-        a.emit(b"\xc1\xf8" + bytes([STICK_SHIFT]))          # sar eax, SHIFT
+        a.jump(b"\xeb", f"{tag}scale")
+        a.label(f"{tag}neg")
+        a.emit(b"\x05" + struct.pack("<i", STICK_DEAD_ZONE))  # add eax, DZ
+        a.label(f"{tag}scale")
+        a.emit(b"\x0f\xaf\xc3")                             # imul eax, ebx    x ms
+        a.emit(b"\x03\x05" + struct.pack("<I", accumulator)) # add eax, [remainder]
+        a.emit(b"\x99")                                     # cdq
+        a.emit(b"\xb9" + struct.pack("<I", STICK_DIVISOR))  # mov ecx, DIVISOR
+        a.emit(b"\xf7\xf9")                                 # idiv ecx         eax counts, edx remainder
+        a.emit(b"\x89\x15" + struct.pack("<I", accumulator)) # mov [remainder], edx
 
-    stick(8, "x")                                           # sThumbLX
+    stick(8, XACC, "x")                                     # sThumbLX
     a.emit(b"\x01\x07")                                     # add [edi], eax       right = mouse right
-    stick(10, "y")                                          # sThumbLY (up is positive)
+    stick(10, XACC + 4, "y")                                # sThumbLY (up is positive)
     a.emit(b"\x29\x47\x04")                                 # sub [edi+4], eax     up = mouse forward
     a.label("restore")
     a.emit(b"\x83\xc4\x10")                                 # add esp, 16
@@ -206,7 +253,21 @@ def _xinput_code() -> bytes:
     a.emit(b"\x61")                                         # popad
     a.emit(XHOOK_BYTES)                                     # the original pop edi ; pop esi ; add esp, 10h
     a.emit(b"\xc2\x04\x00")                                 # ret 4
-    return a.finish(XCODE_SIZE - sum(map(len, names))) + b"".join(names)
+    return a.finish(XCODE_SIZE)
+
+
+# Earlier released versions, so an exe patched by them is still recognised, can be updated and reverted.
+# xinput 1 (2026-12-19, commit 4275b16): the stick as a per-frame push (/1024, up to 31 counts per frame), so its
+# strength depended on the frame rate.
+XINPUT_1_CODE = bytes.fromhex(
+    "60a1400f570083f8010f849800000085c0755068c5614900ff157471490085c0752068d3614900ff157471490085c075"
+    "1168e1614900ff157471490085c07502eb1068f161490050ff15e070490085c0750cc705400f570001000000eb49a340"
+    "0f570083ec10546a00ffd085c075350fbf4424083da91e00007d093d57e1ffff7e0231c0c1f80a01070fbf44240a3da9"
+    "1e00007d093d57e1ffff7e0231c0c1f80a29470483c410615f5e83c410c2040000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    "000000000078696e707574315f342e646c6c0078696e707574315f332e646c6c0078696e707574395f315f302e646c6c"
+    "0058496e707574476574537461746500"
+)
 
 
 @dataclass(frozen=True)
@@ -214,6 +275,12 @@ class Patch:
     name: str
     label: str
     spans: Callable[[], list[tuple[int, bytes, bytes]]]   # (address, original bytes, patched bytes)
+    # earlier versions, newest first; each covers the same addresses as `spans` (unchanged bytes: after = before)
+    old: tuple[Callable[[], list[tuple[int, bytes, bytes]]], ...] = ()
+
+    def versions(self) -> list[list[tuple[int, bytes, bytes]]]:
+        """Current version first."""
+        return [self.spans()] + [old() for old in self.old]
 
 
 PATCHES = {
@@ -224,7 +291,12 @@ PATCHES = {
     "xinput": Patch("xinput", "Controller support (left stick rolls the ball)", lambda: [
         (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
         (XCODE, bytes(XCODE_SIZE), _xinput_code()),
-    ]),
+        (XSTATE, bytes(XDATA_SIZE), _xinput_data()),
+    ], old=(lambda: [
+        (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
+        (XCODE, bytes(XCODE_SIZE), XINPUT_1_CODE),
+        (XSTATE, bytes(XDATA_SIZE), bytes(XDATA_SIZE)),
+    ],)),
 }
 
 
@@ -233,18 +305,25 @@ def _span(data: bytes, address: int, size: int) -> bytes:
     return data[offset:offset + size] if offset + size <= len(data) else b""
 
 
-def patch_state(data: bytes, name: str) -> bool | None:
-    """True if patched, False if not, None if this isn't an exe the patch knows (or its bytes are mixed)."""
+def patch_version(data: bytes, name: str) -> int | None:
+    """0 if not patched, 1 for the current version, 2, 3… for older ones, None if unknown (or mixed bytes)."""
     try:
-        spans = PATCHES[name].spans()
-        current = [_span(data, address, len(before)) for address, before, _ in spans]
+        versions = PATCHES[name].versions()
+        current = [_span(data, address, len(before)) for address, before, _ in versions[0]]
     except (ValueError, struct.error):
         return None
-    if all(c == after for c, (_, _, after) in zip(current, spans)):
-        return True
-    if all(c == before for c, (_, before, _) in zip(current, spans)):
-        return False
+    if all(c == before for c, (_, before, _) in zip(current, versions[0])):
+        return 0
+    for number, spans in enumerate(versions, 1):
+        if all(c == after for c, (_, _, after) in zip(current, spans)):
+            return number
     return None
+
+
+def patch_state(data: bytes, name: str) -> bool | None:
+    """True if patched (any version), False if not, None if this isn't an exe the patch knows."""
+    version = patch_version(data, name)
+    return None if version is None else version > 0
 
 
 def _write(data: bytearray, spans, on: bool) -> None:
@@ -254,25 +333,30 @@ def _write(data: bytearray, spans, on: bool) -> None:
 
 
 def original_of(data: bytes) -> bytes | None:
-    """The exe with every known patch removed, if that is exactly the original; else None."""
+    """The exe with every known patch (any version) removed, if that is exactly the original; else None."""
     out = bytearray(data)
     for name, patch in PATCHES.items():
-        state = patch_state(data, name)
-        if state is None:
+        version = patch_version(data, name)
+        if version is None:
             return None
-        if state:
-            _write(out, patch.spans(), False)
+        if version:
+            _write(out, patch.versions()[version - 1], False)
     out = bytes(out)
     return out if hashlib.sha256(out).hexdigest() == EXE_SHA256 else None
 
 
 def set_patch(data: bytes, name: str, on: bool) -> bytes:
+    """Add (the current version of) a patch, updating an older one, or remove it."""
     if original_of(data) is None:
         raise PatchError("This HyperBowl exe isn't the version the patches were made for")
-    if patch_state(data, name) == on:
+    version = patch_version(data, name)
+    if version == (1 if on else 0):
         return data
     out = bytearray(data)
-    _write(out, PATCHES[name].spans(), on)
+    if version:
+        _write(out, PATCHES[name].versions()[version - 1], False)
+    if on:
+        _write(out, PATCHES[name].spans(), True)
     return bytes(out)
 
 

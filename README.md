@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 21:32 EST** · **Controller speed fixed.** The stick now rolls the ball like a steady mouse movement,
+  the same at any frame rate (it was far too strong). The editor and the patcher update the first version.
+
 - **2026-12-19 21:17 EST** · **Controller support.** *Game → Controller Support* (or `HyperBowl-Controller-Patcher.exe`
   from `tools/patcher`) lets the left stick of an Xbox-style controller roll the ball like the trackball. Checked
   in-game with a virtual controller.

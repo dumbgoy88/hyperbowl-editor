@@ -236,13 +236,16 @@ class MainWindow(QMainWindow):
         self.seamless_camera = patches["seamless_camera"]
         self.controller_support = patches["xinput"]
 
+        labels = {name: action.text() for name, action in patches.items()}
+
         def show_game_menu() -> None:
             for name, action in patches.items():
-                state = workflow.exe_patch(name)
-                action.setEnabled(state is not None)
+                version = workflow.exe_patch_version(name)
+                action.setEnabled(version is not None)
                 action.blockSignals(True)
-                action.setChecked(bool(state))
+                action.setChecked(version == 1)  # an older version shows unticked: ticking updates it
                 action.blockSignals(False)
+                action.setText(labels[name] + (" — Update Available" if version and version > 1 else ""))
 
         game.aboutToShow.connect(show_game_menu)
 

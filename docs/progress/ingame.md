@@ -192,3 +192,12 @@ under the game's Wine prefix read it through xinput1_3 (stick up = +Y). Classic 
 `xinput` patch: stick fully forward, no mouse input, sent the ball down the lane into the pins (9 down) in about
 1.5 s; stick forward + right rolled it diagonally right off the lane. Restored the user's exe (camera patch) and
 Classic files (checksums match before).
+
+## Test 20 (2026-12-19): PASS. Controller stick by time, comparable to the mouse (xinput patch version 2)
+The user found version 1 (per frame, up to 31 counts) far too strong: the game evidently runs at a high frame rate,
+so a per-frame push scales with it. Version 2 adds the stick by elapsed time (timeGetTime, capped at 50 ms a frame,
+remainders kept): full tilt beyond the dead zone = `STICK_SPEED` 600 counts/s. Emulator: 60 and 240 fps give the
+same 600 counts/s. In-game (Classic, exe with only the `xinput` patch, virtual pad): 1.7 s of full stick (~1,000
+counts) and a mouse roll of 1,000 counts over ~1 s left the ball at about the same place down the lane at the same
+times. An exe with version 1 is recognised, updated (Game menu shows "Update Available"; the patcher offers an
+update) or removed. Restored the user's exe (camera + xinput 1) and Classic files (checksums match before).

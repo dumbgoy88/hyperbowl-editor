@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPushButton, QWidget,
 )
 
-from hbtools.exe_patch import PatchError, original_of, patch_state, set_patch
+from hbtools.exe_patch import PatchError, original_of, patch_version, set_patch
 
 from ..io.install import install_files, latest_backup, restore_files, targets
 from ..io.project import atomic_write, load_project, save_project
@@ -392,9 +392,14 @@ class Workflow(QObject):
 
     def exe_patch(self, name: str) -> bool | None:
         """Whether the game exe has a patch (None: no exe, or not the version the patches know)."""
+        version = self.exe_patch_version(name)
+        return None if version is None else version > 0
+
+    def exe_patch_version(self, name: str) -> int | None:
+        """0 off, 1 current, 2… an older version (see hbtools.exe_patch.patch_version), None unknown."""
         try:
             data = self.game_exe.read_bytes()
-            return patch_state(data, name) if original_of(data) is not None else None
+            return patch_version(data, name) if original_of(data) is not None else None
         except (OSError, ValueError):
             return None
 
@@ -406,6 +411,8 @@ class Workflow(QObject):
             original = original_of(data)
             if original is None:
                 raise PatchError(f"{exe.name} isn't the game version the patches were made for.")
+            if on and patch_version(data, name) not in (0, 1):
+                question = f"The game has an older version of this patch. Update it?\n\n{question}"
             if on and QMessageBox.question(
                 self.window, title,
                 f"{question}\n\nThis changes {exe} (a copy of the original is kept in the backups folder). "
@@ -418,8 +425,9 @@ class Workflow(QObject):
                 copy = self.backups / f"{exe.stem}.original{exe.suffix}"
                 if not copy.exists():
                     atomic_write(copy, original)
+            updated = on and patch_version(data, name) not in (0, 1)
             atomic_write(exe, set_patch(data, name, on))
-            self.window.note(done_on if on else done_off)
+            self.window.note(f"{title} is updated." if updated else done_on if on else done_off)
         except (OSError, ValueError) as error:
             self.fail(error)
 

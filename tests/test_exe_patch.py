@@ -137,6 +137,10 @@ def test_standalone_patchers(tmp_path, original):
     assert exe.read_bytes() == both
     assert run(camera, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
     assert run(controller, "/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256
+    old = bytearray(original)                                                 # an older controller patch
+    P._write(old, P.PATCHES["xinput"].old[0](), True)
+    exe.write_bytes(bytes(old))
+    assert run(controller, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
     exe.write_bytes(original[:-1] + b"x")
     assert run(controller, "/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
 
@@ -151,15 +155,18 @@ def test_patcher_header_matches_exe_patch(original):
     assert arrays["ORIGINAL_SHA"].hex() == P.EXE_SHA256
     for p, (name, patch) in enumerate(P.PATCHES.items()):
         assert f"#define PATCH_{name.upper()} {p}" in header
-        for s, (address, before, after) in enumerate(patch.spans()):
-            offset = P._va_to_offset(original, address)
-            assert f"{{{p}, 0x{offset:x}u, {len(before)}u, P{p}S{s}_BEFORE, P{p}S{s}_AFTER}}" in header
-            assert arrays[f"P{p}S{s}_BEFORE"] == original[offset:offset + len(before)] == before
-            assert arrays[f"P{p}S{s}_AFTER"] == after
+        for v, spans in enumerate(patch.versions(), 1):
+            for s, (address, before, after) in enumerate(spans):
+                offset = P._va_to_offset(original, address)
+                assert (f"{{{p}, {v}, 0x{offset:x}u, {len(before)}u, P{p}S{s}_BEFORE, P{p}V{v}S{s}_AFTER}}"
+                        in header)
+                assert arrays[f"P{p}S{s}_BEFORE"] == original[offset:offset + len(before)] == before
+                assert arrays[f"P{p}V{v}S{s}_AFTER"] == after
 
 
-def _mouse_total(data, x, y, start=(5, 7), connected=True, xinput=True):
-    """Run the patched end of the mouse-total function (0x43DD97) with a fake XInputGetState; returns (x, y, state)."""
+def _mouse_totals(data, x, y, frames=2, step_ms=16, connected=True, xinput=True, pause_ms=None):
+    """Run the patched end of the mouse-total function (0x43DD97) for several frames with a fake XInputGetState and
+    a fake clock; returns the summed (x, y) the stick added and the stored XInput state."""
     unicorn = pytest.importorskip("unicorn")
     from unicorn import x86_const as R
     pe = struct.unpack_from("<I", data, 0x3C)[0]
@@ -171,45 +178,57 @@ def _mouse_total(data, x, y, start=(5, 7), connected=True, xinput=True):
         uc.mem_write(0x400000 + va, data[raw:raw + size])
     work, stack, done = 0x10000000, 0x1000F000, 0x10004000
     uc.mem_map(work, 0x10000)
-    total = work + 0x100
-    uc.mem_write(total, struct.pack("<iii", *start, 0))
+    total, clock = work + 0x100, work + 0x180
     # fake XInputGetState(index, state): stdcall, fills sThumbLX/LY
     get_state = work + 0x200
     code = (b"\x8b\x44\x24\x08" + b"\x66\xc7\x40\x08" + struct.pack("<h", x) + b"\x66\xc7\x40\x0a"
             + struct.pack("<h", y) + b"\x31\xc0\xc2\x08\x00") if connected else b"\xb8\x8f\x04\x00\x00\xc2\x08\x00"
     uc.mem_write(get_state, code)
-    # LoadLibraryA / GetProcAddress through the import table: hand back the fake (or fail)
-    library = work + 0x300
-    uc.mem_write(library, (b"\xb8" + struct.pack("<I", 0x12340000 if xinput else 0) + b"\xc2\x04\x00"))
-    proc = work + 0x400
-    uc.mem_write(proc, b"\xb8" + struct.pack("<I", get_state) + b"\xc2\x08\x00")
-    uc.mem_write(P.LOAD_LIBRARY, struct.pack("<I", library))
-    uc.mem_write(P.GET_PROC_ADDRESS, struct.pack("<I", proc))
-    # the stack at the hook: saved edi, saved esi, 16 bytes of locals, return address, the argument
+    # LoadLibraryA / GetProcAddress / timeGetTime through the import table
+    stubs = {P.LOAD_LIBRARY: b"\xb8" + struct.pack("<I", 0x12340000 if xinput else 0) + b"\xc2\x04\x00",
+             P.GET_PROC_ADDRESS: b"\xb8" + struct.pack("<I", get_state) + b"\xc2\x08\x00",
+             P.TIME_GET_TIME: b"\xa1" + struct.pack("<I", clock) + b"\xc3"}
+    for i, (entry, stub) in enumerate(stubs.items()):
+        uc.mem_write(work + 0x300 + 0x40 * i, stub)
+        uc.mem_write(entry, struct.pack("<I", work + 0x300 + 0x40 * i))
     esp = stack - 0x40
-    uc.mem_write(esp, struct.pack("<II", 0xEEEE, 0x5555) + bytes(16) + struct.pack("<II", done, total))
-    uc.reg_write(R.UC_X86_REG_ESP, esp)
-    uc.reg_write(R.UC_X86_REG_EDI, total)
-    for _ in range(2):  # the second frame uses the cached XInputGetState
-        uc.mem_write(total, struct.pack("<iii", *start, 0))
+    added, now = [0, 0], 100000
+    for frame in range(frames):
+        now += pause_ms if pause_ms and frame == frames - 1 else step_ms
+        uc.mem_write(clock, struct.pack("<I", now))
+        uc.mem_write(total, struct.pack("<iii", 5, 7, 0))
+        # the stack at the hook: saved edi, saved esi, 16 bytes of locals, return address, the argument
+        uc.mem_write(esp, struct.pack("<II", 0xEEEE, 0x5555) + bytes(16) + struct.pack("<II", done, total))
         uc.reg_write(R.UC_X86_REG_ESP, esp)
         uc.reg_write(R.UC_X86_REG_EDI, total)
         uc.emu_start(P.XHOOK, done, count=500)
         assert uc.reg_read(R.UC_X86_REG_ESP) == esp + 0x1C + 4  # ret 4 popped like the original
         assert (uc.reg_read(R.UC_X86_REG_EDI), uc.reg_read(R.UC_X86_REG_ESI)) == (0xEEEE, 0x5555)
-    gx, gy, _ = struct.unpack("<iii", uc.mem_read(total, 12))
-    return gx, gy, struct.unpack("<I", uc.mem_read(P.XSTATE, 4))[0]
+        gx, gy, _ = struct.unpack("<iii", uc.mem_read(total, 12))
+        added[0] += gx - 5
+        added[1] += gy - 7
+    return added[0], added[1], struct.unpack("<I", uc.mem_read(P.XSTATE, 4))[0]
 
 
-def test_left_stick_adds_to_the_trackball_total(original):
+def test_left_stick_rolls_like_a_steady_mouse(original):
     patched = P.set_patch(original, "xinput", True)
-    gx, gy, state = _mouse_total(patched, 32767, 32767)
-    assert (gx, gy) == (5 + 31, 7 - 31) and state not in (0, 1)   # right and up = mouse right and forward
-    assert _mouse_total(patched, -32768, -16384)[:2] == (5 - 32, 7 + 16)
-    assert _mouse_total(patched, 7000, -7000)[:2] == (5, 7)        # inside the dead zone
-    assert _mouse_total(patched, 9000, 0, connected=False)[:2] == (5, 7)
-    gx, gy, state = _mouse_total(patched, 9000, 0, xinput=False)
-    assert (gx, gy, state) == (5, 7, 1)                          # no XInput: tried once, then left alone
+    second = 61  # the first poll only starts the clock
+    gx, gy, state = _mouse_totals(patched, 32767, 32767, frames=second, step_ms=1000 // 60)
+    assert state not in (0, 1)
+    assert gx == pytest.approx(P.STICK_SPEED, rel=.05) and gy == pytest.approx(-P.STICK_SPEED, rel=.05)
+    # the same second at 240 fps pushes the same amount: it's by time, not by frame
+    fast = _mouse_totals(patched, 32767, 32767, frames=241, step_ms=1000 // 240)[0]
+    assert fast == pytest.approx(gx, rel=.05)
+    # half tilt beyond the dead zone: half speed; left/down: the other way
+    half = P.STICK_DEAD_ZONE + P.STICK_RANGE // 2
+    assert _mouse_totals(patched, -half, -half, frames=second, step_ms=16)[:2] == \
+        pytest.approx((-P.STICK_SPEED / 2 * .96, P.STICK_SPEED / 2 * .96), rel=.06)
+    assert _mouse_totals(patched, 7000, -7000, frames=30)[:2] == (0, 0)          # inside the dead zone
+    assert _mouse_totals(patched, 32767, 0, frames=30, connected=False)[:2] == (0, 0)
+    assert _mouse_totals(patched, 32767, 0, frames=3, xinput=False) == (0, 0, 1)   # no XInput: tried once
+    # a long frame (loading, a pause) counts as MAX_STEP_MS
+    paused = _mouse_totals(patched, 32767, 0, frames=2, pause_ms=5000)[0]
+    assert paused == P.STICK_RANGE * P.MAX_STEP_MS // P.STICK_DIVISOR
 
 
 def test_patches_combine_and_revert(original):
@@ -237,3 +256,16 @@ def test_game_menu_controller_switch_keeps_the_true_original(qtbot, tmp_path, mo
     window.controller_support.trigger()
     assert workflow.exe_patch("xinput") is True and workflow.exe_patch("seamless_camera") is True
     assert (tmp_path / "backups" / "Hyperbowl_unpacked.original.exe").read_bytes() == original
+
+
+def test_older_controller_patch_is_recognised_updated_and_removed(original):
+    old = P.PATCHES["xinput"].old[0]()
+    v1 = bytearray(P.set_patch(original, "seamless_camera", True))
+    P._write(v1, old, True)
+    v1 = bytes(v1)
+    assert P.patch_version(v1, "xinput") == 2 and P.patch_state(v1, "xinput") is True
+    assert P.original_of(v1) == original
+    updated = P.set_patch(v1, "xinput", True)
+    assert P.patch_version(updated, "xinput") == 1 and P.patch_version(updated, "seamless_camera") == 1
+    assert updated == P.set_patch(P.set_patch(original, "seamless_camera", True), "xinput", True)
+    assert P.set_patch(v1, "xinput", False) == P.set_patch(original, "seamless_camera", True)

@@ -67,6 +67,8 @@ static const wchar ASK_ON[] =
 static const wchar ASK_OFF[] = u"This HyperBowl already has seamless camera turning.\n\nRemove the patch?";
 static const wchar DONE_ON[] = u"Done. Seamless camera turning is on.\n\nRun the patcher again to remove it.";
 static const wchar DONE_OFF[] = u"Done. Seamless camera turning is removed.";
+static const wchar ASK_UPDATE[] = u"This HyperBowl has an older seamless camera patch.\n\nUpdate it to this version?";
+static const wchar DONE_UPDATE[] = u"Done. Seamless camera turning is updated.";
 #elif PATCH == PATCH_XINPUT
 static const wchar TITLE[] = u"HyperBowl Controller Patcher";
 static const wchar ASK_ON[] =
@@ -78,6 +80,10 @@ static const wchar ASK_OFF[] = u"This HyperBowl already has controller support.\
 static const wchar DONE_ON[] = u"Done. Controller support is on: the left stick rolls the ball.\n\n"
                                u"Run the patcher again to remove it.";
 static const wchar DONE_OFF[] = u"Done. Controller support is removed.";
+static const wchar ASK_UPDATE[] =
+    u"This HyperBowl has an older controller patch (the stick pushed harder the faster the game ran).\n\n"
+    u"Update it to this version? The stick then rolls the ball like a steady mouse movement.";
+static const wchar DONE_UPDATE[] = u"Done. Controller support is updated.";
 #else
 #error unknown PATCH
 #endif
@@ -213,23 +219,32 @@ static void find_exe(wchar *path) {
          u"Hyperbowl_unpacked.exe) and run it again, or drag Hyperbowl_unpacked.exe onto the patcher.");
 }
 
-/* 1 patched, 0 not, -1 mixed (unknown file) */
+/* 0 not patched, 1 the current version, 2… an older version, -1 unknown (mixed bytes) */
 static int state_of(const unsigned char *data, int patch) {
     unsigned i;
-    int on = 1, off = 1;
-    for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++) {
-        if (SPANS[i].patch != patch) continue;
-        if (!same(data + SPANS[i].offset, SPANS[i].after, SPANS[i].size)) on = 0;
-        if (!same(data + SPANS[i].offset, SPANS[i].before, SPANS[i].size)) off = 0;
+    int v, off = 1, versions = 1;
+    for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++)
+        if (SPANS[i].patch == patch) {
+            if (SPANS[i].version > versions) versions = SPANS[i].version;
+            if (SPANS[i].version == 1 && !same(data + SPANS[i].offset, SPANS[i].before, SPANS[i].size)) off = 0;
+        }
+    if (off) return 0;
+    for (v = 1; v <= versions; v++) {
+        int match = 1;
+        for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++)
+            if (SPANS[i].patch == patch && SPANS[i].version == v && !same(data + SPANS[i].offset, SPANS[i].after,
+                                                                            SPANS[i].size)) match = 0;
+        if (match) return v;
     }
-    return on ? 1 : off ? 0 : -1;
+    return -1;
 }
 
-static void apply(unsigned char *data, int patch, int on) {
+/* version 0: remove whatever version `from` is there; otherwise write that version */
+static void apply(unsigned char *data, int patch, int version, int from) {
     unsigned i;
     for (i = 0; i < sizeof SPANS / sizeof *SPANS; i++)
-        if (SPANS[i].patch == patch)
-            memcpy(data + SPANS[i].offset, on ? SPANS[i].after : SPANS[i].before, SPANS[i].size);
+        if (SPANS[i].patch == patch && SPANS[i].version == (version ? version : from))
+            memcpy(data + SPANS[i].offset, version ? SPANS[i].after : SPANS[i].before, SPANS[i].size);
 }
 
 /* Turn every patch that is on off and back on again around a check that the rest is the original. */
@@ -240,18 +255,18 @@ static int is_original_apart_from_patches(unsigned char *data, unsigned size) {
         states[p] = state_of(data, p);
         if (states[p] < 0) return 0;
     }
-    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 0);
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 0, states[p]);
     sha256(data, size, digest);
     ok = same(digest, ORIGINAL_SHA, 32);
-    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 1);
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, states[p], 0);
     return ok;
 }
 
 static int write_original(const wchar *path, unsigned char *data, unsigned size) {
     int states[PATCH_COUNT], p, ok;
-    for (p = 0; p < PATCH_COUNT; p++) { states[p] = state_of(data, p); if (states[p]) apply(data, p, 0); }
+    for (p = 0; p < PATCH_COUNT; p++) { states[p] = state_of(data, p); if (states[p]) apply(data, p, 0, states[p]); }
     ok = write_all(path, data, size, CREATE_NEW);
-    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, 1);
+    for (p = 0; p < PATCH_COUNT; p++) if (states[p]) apply(data, p, states[p], 0);
     return ok;
 }
 
@@ -259,7 +274,7 @@ void start(void) {
     static wchar exe[PATH_MAX_CHARS], temp[PATH_MAX_CHARS], backup[PATH_MAX_CHARS];
     unsigned size = 0, i;
     unsigned char *data;
-    int argc = 0, on;
+    int argc = 0, on, was;
     wchar **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
 
     exe[0] = 0;
@@ -276,16 +291,18 @@ void start(void) {
     if (!is_original_apart_from_patches(data, size))
         fail(u"This Hyperbowl_unpacked.exe is a different version (or changed by something else), "
              u"so it was left alone.");
-    on = !state_of(data, PATCH);
+    was = state_of(data, PATCH);
+    on = was != 1;  /* off or an older version: (re)apply the current one */
 
-    if (say(on ? ASK_ON : ASK_OFF, MB_YESNO | MB_ICONQUESTION) != IDYES) ExitProcess(1);
+    if (say(was > 1 ? ASK_UPDATE : on ? ASK_ON : ASK_OFF, MB_YESNO | MB_ICONQUESTION) != IDYES) ExitProcess(1);
 
     if (on) {  /* keep the original, written before any change; an existing copy is kept */
         backup[0] = 0; wcat(backup, exe); folder_of(backup); wcat(backup, u"Hyperbowl_unpacked.original.exe");
         if (!exists(backup) && !write_original(backup, data, size))
             fail(u"Couldn't save a copy of the original exe; nothing was changed.");
     }
-    apply(data, PATCH, on);
+    if (was) apply(data, PATCH, 0, was);
+    if (on) apply(data, PATCH, 1, 0);
     if (state_of(data, PATCH) != on || !is_original_apart_from_patches(data, size))
         fail(u"Internal check failed; nothing was changed.");
     temp[0] = 0; wcat(temp, exe); wcat(temp, u".patching");
@@ -298,6 +315,6 @@ void start(void) {
         DeleteFileW(temp);
         fail(u"Couldn't replace Hyperbowl_unpacked.exe. Close the game and try again. Nothing was changed.");
     }
-    say(on ? DONE_ON : DONE_OFF, MB_OK | MB_ICONINFO);
+    say(was > 1 ? DONE_UPDATE : on ? DONE_ON : DONE_OFF, MB_OK | MB_ICONINFO);
     ExitProcess(0);
 }

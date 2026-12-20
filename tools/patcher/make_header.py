@@ -28,16 +28,19 @@ def main() -> None:
              f"static const unsigned char ORIGINAL_SHA[32] = {c_bytes(bytes.fromhex(P.EXE_SHA256))};"]
     entries = []
     for p, (name, patch) in enumerate(P.PATCHES.items()):
-        for s, (address, before, after) in enumerate(patch.spans()):
-            offset = P._va_to_offset(original, address)
-            assert original[offset:offset + len(before)] == before
-            lines += [f"static const unsigned char P{p}S{s}_BEFORE[{len(before)}] = {c_bytes(before)};",
-                      f"static const unsigned char P{p}S{s}_AFTER[{len(after)}] = {c_bytes(after)};"]
-            entries.append(f"    {{{p}, 0x{offset:x}u, {len(before)}u, P{p}S{s}_BEFORE, P{p}S{s}_AFTER}},")
+        for v, spans in enumerate(patch.versions(), 1):   # 1 = current, 2… = older versions
+            for s, (address, before, after) in enumerate(spans):
+                offset = P._va_to_offset(original, address)
+                assert original[offset:offset + len(before)] == before
+                if v == 1:
+                    lines.append(f"static const unsigned char P{p}S{s}_BEFORE[{len(before)}] = {c_bytes(before)};")
+                lines.append(f"static const unsigned char P{p}V{v}S{s}_AFTER[{len(after)}] = {c_bytes(after)};")
+                entries.append(f"    {{{p}, {v}, 0x{offset:x}u, {len(before)}u, P{p}S{s}_BEFORE, P{p}V{v}S{s}_AFTER}},")
         lines.append(f"#define PATCH_{name.upper()} {p}")
+        lines.append(f"#define PATCH_{name.upper()}_VERSIONS {len(patch.versions())}")
     lines.append(f"#define PATCH_COUNT {len(P.PATCHES)}")
-    lines.append("static const struct span { int patch; unsigned offset, size; const unsigned char *before, *after; }"
-                 " SPANS[] = {")
+    lines.append("static const struct span { int patch, version; unsigned offset, size;"
+                 " const unsigned char *before, *after; } SPANS[] = {")
     lines += entries
     lines.append("};")
     (Path(__file__).parent / "patch_data.h").write_text("\n".join(lines) + "\n")

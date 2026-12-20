@@ -21,9 +21,11 @@ play exactly as before.
 
 ## Controller support
 
-The left stick of controller 1 adds to the trackball's motion every frame: up rolls forward, sideways steers, the
-further you push the harder it rolls (it follows the stage's trackball force). Small movements near the centre are
-ignored. Without a controller, or on Windows without XInput, nothing changes.
+The left stick of controller 1 works like moving the trackball steadily: up rolls forward, sideways steers, and the
+further you push, the faster it "moves" (full tilt = 600 mouse counts a second, the same at any frame rate). It
+follows the stage's trackball force. Small movements near the centre are ignored. Without a controller, or on
+Windows without XInput, nothing changes. Run on an exe with the first version of this patch, the patcher offers to
+update it.
 
 ## Using it
 1. Put the patcher in the HyperBowl folder, next to `Hyperbowl_unpacked.exe`, and run

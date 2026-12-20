@@ -251,25 +251,13 @@ def load_obj(path: Path) -> Model:
             builder.model.materials[index] = materials[name]
     table = np.asarray(texcoords, np.float64).reshape(-1, 2)
     corners = [None if u is None or max(u) >= len(table) or min(u) < 0 else table[u] for u in face_uvs]
-    rescaled = []
-    for index, material in enumerate(builder.model.materials):
-        # TrenchBroom writes no map_Kd for a texture it couldn't load: find the picture by the material's name.
-        # It then also writes that material's UVs in pixels (as if the picture were 1x1), so scale them back.
+    for material in builder.model.materials:
+        # TrenchBroom writes no map_Kd for a texture it couldn't load: find the picture by the material's name
         if material.image is None and not material.has_map:
             found = _picture_named(path.parent, material.name)
-            if found is None:
-                continue
-            material.image = found.read_bytes()
-            own = [i for i, (uv, m) in enumerate(zip(corners, face_materials)) if m == index and uv is not None]
-            if own and _in_pixels([corners[i] for i in own]):
-                size = _picture_size(material.image)
-                if size is not None:
-                    for i in own:
-                        corners[i] = corners[i] / size
-                    rescaled.append(material.name)
-    if rescaled:
-        builder.model.warnings.append(f"Texture coordinates in pixels (no texture named in the MTL) were scaled to "
-                                      f"the picture size for {len(rescaled)} material(s)")
+            if found is not None:
+                material.image = found.read_bytes()
+    _pixels_to_repeats(corners, face_materials, builder.model)
     uvs = [None if uv is None else flip_v(uv) for uv in corners]
     builder.add(np.asarray(vertices).reshape(-1, 3), faces, uvs, face_materials)
     return builder.finish()
@@ -310,10 +298,35 @@ def load_mtl(path: Path, warnings: list[str]) -> dict[str, ModelMaterial]:
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tga", ".bmp")
 
 
-def _in_pixels(face_uvs: list[np.ndarray]) -> bool:
-    """Pixel UVs: a typical face spans many texture widths (normal 0-1 UVs rarely repeat more than a few times)."""
-    spans = [float(np.ptp(uv, axis=0).max()) for uv in face_uvs]
-    return float(np.median(spans)) > 4
+PIXEL_SPAN = 8  # median texture repeats per face above which UVs must be in pixels
+
+
+def _pixels_to_repeats(corners: list, face_materials: list[int], model: Model) -> None:
+    """TrenchBroom writes UVs in pixels (as if every picture were 1x1) when it couldn't load the textures, and the
+    MTL beside such an OBJ may come from an older export. Normal UVs rarely repeat more than a few times per face
+    (median at most ~7 in real maps); pixel UVs span 10-200+. Divide those by the picture's size."""
+    spans: dict[int, list[float]] = {}
+    for uv, material in zip(corners, face_materials):
+        if uv is not None and material >= 0 and model.materials[material].image is not None:
+            spans.setdefault(material, []).append(float(np.ptp(uv, axis=0).max()))
+    if not spans:
+        return
+    whole = float(np.median([s for values in spans.values() for s in values]))
+    rescaled = 0
+    for material, values in spans.items():
+        median = float(np.median(values))
+        if not (median > PIXEL_SPAN or (whole > PIXEL_SPAN and median > 1)):
+            continue
+        size = _picture_size(model.materials[material].image)
+        if size is None:
+            continue
+        for i, (uv, m) in enumerate(zip(corners, face_materials)):
+            if m == material and uv is not None:
+                corners[i] = uv / size
+        rescaled += 1
+    if rescaled:
+        model.warnings.append(f"Texture coordinates were in pixels (TrenchBroom couldn't load the textures when "
+                              f"exporting); scaled them to the picture size for {rescaled} material(s)")
 
 
 def _picture_size(data: bytes) -> np.ndarray | None:

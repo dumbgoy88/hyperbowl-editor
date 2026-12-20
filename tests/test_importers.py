@@ -116,6 +116,17 @@ def test_obj_pixel_uvs_without_map_are_rescaled(tmp_path):
     assert np.allclose(np.ptp(model.uvs[0], axis=0), (1, 1))
 
 
+def test_obj_pixel_uvs_with_stale_map_are_rescaled(tmp_path):
+    """A new TrenchBroom export (pixel UVs) paired with an older MTL that does name the textures."""
+    from PIL import Image
+    quad = "v 0 0 0\nv 6.4 0 0\nv 6.4 3.2 0\nv 0 3.2 0\nvt 0 0\nvt 128 0\nvt 128 64\nvt 0 64\n"
+    (tmp_path / "level.obj").write_text("mtllib level.mtl\n" + quad + "usemtl qtex/WALL\nf 1/1 2/2 3/3 4/4\n")
+    (tmp_path / "level.mtl").write_text("newmtl qtex/WALL\nmap_Kd textures/qtex/WALL.png\n")
+    (tmp_path / "textures" / "qtex").mkdir(parents=True)
+    Image.new("RGB", (64, 32)).save(tmp_path / "textures" / "qtex" / "WALL.png")
+    assert np.allclose(np.ptp(load_model(tmp_path / "level.obj").uvs[0], axis=0), (2, 2))
+
+
 def gltf_document(buffer: bytes) -> dict:
     """A triangle quad (two triangles), translated and turned 90 degrees about Y, with a textured material."""
     return {

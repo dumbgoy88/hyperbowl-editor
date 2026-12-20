@@ -12,6 +12,7 @@ import math
 import struct
 
 EXE_SHA256 = "7f431491233264250936897540e0b15ab15e9a209d03eb9e7a9758dfea8aa51a"
+PATCHED_SHA256 = "143a8d0b9e219daa4dfe8664f8c9dc51a8b6e41c5761c6da536998e6a450e86f"  # seamless_camera on
 BASE = 0x400000
 HOOK = 0x401EEE          # cmp byte [ebp+0xc], bl ; jne 0x401f35  (5 bytes)
 HOOK_BYTES = bytes.fromhex("385d0c7542")

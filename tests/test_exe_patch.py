@@ -28,6 +28,7 @@ def test_patch_applies_and_reverts_exactly(original):
     patched = P.set_seamless_camera(original, True)
     assert P.seamless_camera_state(patched) is True and len(patched) == len(original)
     assert P.set_seamless_camera(patched, True) == patched
+    assert hashlib.sha256(patched).hexdigest() == P.PATCHED_SHA256
     assert hashlib.sha256(P.set_seamless_camera(patched, False)).hexdigest() == P.EXE_SHA256
 
 

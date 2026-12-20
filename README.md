@@ -10,7 +10,7 @@ minute later.
 
 ## Latest updates
 
-- **2026-12-19 22:08 EST** · **Editor v0.2.0.** [Linux AppImage](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/v0.2.0)
+- **2026-12-19 22:06 EST** · **Editor v0.2.0.** [Linux AppImage](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/v0.2.0)
   with everything above: model import, the turning camera, and the game patches in the *Game* menu.
 
 - **2026-12-19 22:01 EST** · **Download the patches.** [HyperBowl Patches 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/hyperbowl-patches-1.0):

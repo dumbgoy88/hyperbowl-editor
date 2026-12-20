@@ -10,7 +10,7 @@ minute later.
 
 ## Latest updates
 
-- **2026-12-19 22:05 EST** · **Download the patches.** [HyperBowl Patches 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/hyperbowl-patches-1.0):
+- **2026-12-19 22:01 EST** · **Download the patches.** [HyperBowl Patches 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/hyperbowl-patches-1.0):
   one Windows program that adds seamless camera turning and controller support.
 
 - **2026-12-19 21:58 EST** · **One patcher for everything.** `HyperBowl-All-Patches-Patcher.exe` (from `tools/patcher`)

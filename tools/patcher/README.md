@@ -22,7 +22,8 @@ play exactly as before.
 ## Controller support
 
 The left stick of controller 1 works like moving the trackball steadily: up rolls forward, sideways steers, and the
-further you push, the faster it "moves" (full tilt = 1,200 mouse counts a second, the same at any frame rate). It
+further you push, the faster it "moves" (full tilt = 1,500 mouse counts a second forward and back and 2,250
+sideways, so steering is extra responsive; the same at any frame rate). It
 follows the stage's trackball force. Small movements near the centre are ignored. Without a controller, or on
 Windows without XInput, nothing changes. Run on an exe with an older version of this patch, the patcher offers to
 update it.

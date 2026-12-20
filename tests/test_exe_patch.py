@@ -216,20 +216,21 @@ def test_left_stick_rolls_like_a_steady_mouse(original):
     second = 61  # the first poll only starts the clock
     gx, gy, state = _mouse_totals(patched, 32767, 32767, frames=second, step_ms=1000 // 60)
     assert state not in (0, 1)
-    assert gx == pytest.approx(P.STICK_SPEED, rel=.05) and gy == pytest.approx(-P.STICK_SPEED, rel=.05)
+    assert gx == pytest.approx(P.STEER_SPEED, rel=.05) and gy == pytest.approx(-P.STICK_SPEED, rel=.05)
+    assert P.STEER_SPEED > P.STICK_SPEED  # steering is more sensitive than rolling forward
     # the same second at 240 fps pushes the same amount: it's by time, not by frame
     fast = _mouse_totals(patched, 32767, 32767, frames=241, step_ms=1000 // 240)[0]
     assert fast == pytest.approx(gx, rel=.05)
     # half tilt beyond the dead zone: half speed; left/down: the other way
     half = P.STICK_DEAD_ZONE + P.STICK_RANGE // 2
     assert _mouse_totals(patched, -half, -half, frames=second, step_ms=16)[:2] == \
-        pytest.approx((-P.STICK_SPEED / 2 * .96, P.STICK_SPEED / 2 * .96), rel=.06)
+        pytest.approx((-P.STEER_SPEED / 2 * .96, P.STICK_SPEED / 2 * .96), rel=.06)
     assert _mouse_totals(patched, 7000, -7000, frames=30)[:2] == (0, 0)          # inside the dead zone
     assert _mouse_totals(patched, 32767, 0, frames=30, connected=False)[:2] == (0, 0)
     assert _mouse_totals(patched, 32767, 0, frames=3, xinput=False) == (0, 0, 1)   # no XInput: tried once
     # a long frame (loading, a pause) counts as MAX_STEP_MS
     paused = _mouse_totals(patched, 32767, 0, frames=2, pause_ms=5000)[0]
-    assert paused == P.STICK_RANGE * P.MAX_STEP_MS // P.STICK_DIVISOR
+    assert paused == P.STICK_RANGE * P.MAX_STEP_MS // P.STEER_DIVISOR
 
 
 def test_patches_combine_and_revert(original):
@@ -259,7 +260,7 @@ def test_game_menu_controller_switch_keeps_the_true_original(qtbot, tmp_path, mo
     assert (tmp_path / "backups" / "Hyperbowl_unpacked.original.exe").read_bytes() == original
 
 
-@pytest.mark.parametrize("age", [0, 1])  # version 2 (600 counts/s), version 1 (per frame)
+@pytest.mark.parametrize("age", [0, 1, 2])  # versions 3 (1,200/s), 2 (600/s), 1 (per frame)
 def test_older_controller_patch_is_recognised_updated_and_removed(original, age):
     old = P.PATCHES["xinput"].old[age]()
     v1 = bytearray(P.set_patch(original, "seamless_camera", True))

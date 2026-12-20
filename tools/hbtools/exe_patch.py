@@ -10,7 +10,8 @@ step at 0x401EEE jumps to a cave in the `.ray` section (unused bytes after the r
 `xinput`: controller support. Once a frame the game sums the buffered DirectInput mouse motion into an x/y/z total
 (0x43DD10, called from the main loop at 0x43BFC8; the trackball is a mouse). The patch adds controller 1's left
 stick to that total before the function returns, so the stick rolls the ball like the trackball (it follows
-`trackball_force`). The stick is a speed, like moving a mouse steadily: STICK_SPEED counts per second at full tilt,
+`trackball_force`). The stick is a speed, like moving a mouse steadily: STICK_SPEED counts per second at full tilt
+(STEER_SPEED sideways),
 by elapsed time (timeGetTime), so the frame rate doesn't change how hard it pushes. XInput is loaded on first use with the game's own LoadLibraryA/GetProcAddress (xinput1_4,
 then xinput1_3, then xinput9_1_0); without a controller nothing changes. Code: unused padding at the end of
 `.text` (0x4960D0, after the last code at 0x4960C9); its data (function pointer, clock, remainders, names) lives
@@ -51,9 +52,11 @@ TIME_GET_TIME = 0x4972A4
 LOAD_LIBRARY = 0x497174  # import address table entries
 GET_PROC_ADDRESS = 0x4970E0
 STICK_DEAD_ZONE = 7849   # XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE
-STICK_SPEED = 1200       # mouse counts per second at full stick (v2 used 600; the user asked for twice that)
+STICK_SPEED = 1500       # mouse counts per second at full stick forward/back (v2 600, v3 1200)
+STEER_SPEED = 2250       # sideways: 1.5x forward, so steering responds more (v3 used STICK_SPEED for both)
 STICK_RANGE = 32767 - STICK_DEAD_ZONE
 STICK_DIVISOR = STICK_RANGE * 1000 // STICK_SPEED   # (stick beyond the dead zone) x ms / this = counts
+STEER_DIVISOR = STICK_RANGE * 1000 // STEER_SPEED
 MAX_STEP_MS = 50         # a long frame (loading, a pause) counts as 50 ms, so a held stick can't fling the ball
 XINPUT_NAMES = [b"xinput1_4.dll\0", b"xinput1_3.dll\0", b"xinput9_1_0.dll\0", b"XInputGetState\0"]
 
@@ -172,7 +175,7 @@ def _xinput_data() -> bytes:
 def _xinput_code() -> bytes:
     """On entry (from XHOOK): edi = the int[3] mouse total (x, y, z), the stack as at the hook.
 
-    Adds the left stick at STICK_SPEED counts/s at full tilt, by elapsed time (frame-rate independent, like a
+    Adds the left stick at STICK_SPEED counts/s at full tilt forward/back and STEER_SPEED sideways, by elapsed time (frame-rate independent, like a
     mouse), keeping the fractions between frames."""
     a = Asm(XCODE)
     addresses = _xinput_addresses()
@@ -222,7 +225,7 @@ def _xinput_code() -> bytes:
     a.label("step")
     a.emit(b"\x89\xc3")                                     # mov ebx, eax     ms
 
-    def stick(offset: int, accumulator: int, tag: str) -> None:
+    def stick(offset: int, accumulator: int, divisor: int, tag: str) -> None:
         a.emit(b"\x0f\xbf\x44\x24" + bytes([offset]))       # movsx eax, word [esp+offset]
         a.emit(b"\x3d" + struct.pack("<i", STICK_DEAD_ZONE))  # cmp eax, DZ
         a.jump(b"\x7e", f"{tag}low")
@@ -239,13 +242,13 @@ def _xinput_code() -> bytes:
         a.emit(b"\x0f\xaf\xc3")                             # imul eax, ebx    x ms
         a.emit(b"\x03\x05" + struct.pack("<I", accumulator)) # add eax, [remainder]
         a.emit(b"\x99")                                     # cdq
-        a.emit(b"\xb9" + struct.pack("<I", STICK_DIVISOR))  # mov ecx, DIVISOR
+        a.emit(b"\xb9" + struct.pack("<I", divisor))        # mov ecx, divisor
         a.emit(b"\xf7\xf9")                                 # idiv ecx         eax counts, edx remainder
         a.emit(b"\x89\x15" + struct.pack("<I", accumulator)) # mov [remainder], edx
 
-    stick(8, XACC, "x")                                     # sThumbLX
+    stick(8, XACC, STEER_DIVISOR, "x")                      # sThumbLX
     a.emit(b"\x01\x07")                                     # add [edi], eax       right = mouse right
-    stick(10, XACC + 4, "y")                                # sThumbLY (up is positive)
+    stick(10, XACC + 4, STICK_DIVISOR, "y")                 # sThumbLY (up is positive)
     a.emit(b"\x29\x47\x04")                                 # sub [edi+4], eax     up = mouse forward
     a.label("restore")
     a.emit(b"\x83\xc4\x10")                                 # add esp, 16
@@ -270,6 +273,16 @@ XINPUT_1_CODE = bytes.fromhex(
 )
 
 
+# xinput 3 (commit a22da24): 1,200 counts per second on both axes.
+XINPUT_3_CODE = bytes.fromhex(
+    "60a1400f570083f8010f840801000085c0755368500f5700ff157471490085c07520685e0f5700ff157471490085c075"
+    "11686c0f5700ff157471490085c07502eb10687c0f570050ff15e070490085c0750fc705400f570001000000e9b60000"
+    "00a3400f570083ec10546a00ffd085c00f859e000000ff15a47249008b0d440f5700a3440f570029c885c9750231c083"
+    "f8327605b83200000089c30fbf4424083da91e00007e072da91e0000eb103d57e1ffff7c0431c0eb0505a91e00000faf"
+    "c30305480f570099b91d510000f7f98915480f570001070fbf44240a3da91e00007e072da91e0000eb103d57e1ffff7c"
+    "0431c0eb0505a91e00000fafc303054c0f570099b91d510000f7f989154c0f570029470483c410615f5e83c410c20400"
+    "00000000000000000000000000000000"
+)
 # xinput 2 (commit 4284075): by elapsed time like now, at 600 counts per second.
 XINPUT_2_CODE = bytes.fromhex(
     "60a1400f570083f8010f840801000085c0755368500f5700ff157471490085c07520685e0f5700ff157471490085c075"
@@ -305,6 +318,10 @@ PATCHES = {
         (XCODE, bytes(XCODE_SIZE), _xinput_code()),
         (XSTATE, bytes(XDATA_SIZE), _xinput_data()),
     ], old=(lambda: [
+        (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
+        (XCODE, bytes(XCODE_SIZE), XINPUT_3_CODE),
+        (XSTATE, bytes(XDATA_SIZE), _xinput_data()),
+    ], lambda: [
         (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
         (XCODE, bytes(XCODE_SIZE), XINPUT_2_CODE),
         (XSTATE, bytes(XDATA_SIZE), _xinput_data()),

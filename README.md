@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 21:48 EST** · **Controller tuning.** Full stick is 1,500 mouse counts a second forward and back, and
+  steering is more sensitive (2,250 sideways). The editor and the patcher update earlier versions.
+
 - **2026-12-19 21:39 EST** · **Controller twice as fast.** Full stick is now 1,200 mouse counts a second (was 600).
   The editor and the patcher update earlier versions.
 

@@ -204,3 +204,5 @@ update) or removed. Restored the user's exe (camera + xinput 1) and Classic file
 
 Update (2026-12-19): the user asked for twice the speed; `STICK_SPEED` is now 1,200 counts/s (xinput version 3;
 versions 1 and 2 are recognised and updated). Checked in the emulator, not re-run in-game.
+Update (2026-12-19): 1,500 counts/s forward/back and 2,250 sideways (`STEER_SPEED`, more responsive steering) at
+the user's request: xinput version 4; versions 1-3 are recognised and updated. Emulator only.

@@ -9,7 +9,8 @@ HyperBowl Arcade Edition exe, and combine: each one adds or removes only its own
 | `HyperBowl-Controller-Patcher.exe` | The left stick of an Xbox-style (XInput) controller rolls the ball, like the trackball. The mouse keeps working |
 | `HyperBowl-All-Patches-Patcher.exe` | Both at once (and updates older versions). Run again to remove both |
 
-The editor's *Game* menu has the same patches.
+**Download:** [HyperBowl Patches 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/hyperbowl-patches-1.0)
+(`HyperBowl-All-Patches-Patcher.exe`, camera + controller). The editor's *Game* menu has the same patches.
 
 ## Seamless camera turning
 
@@ -17,8 +18,8 @@ On stages where the camera turns with the ball (`lock_forward 0`), the camera ke
 round instead of swinging back the long way when the ball heads backwards. Stages whose camera faces down the lane
 play exactly as before.
 
-**Download:** [Seamless Camera Patcher 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/camera-patcher-1.0)
-(made before the controller patch: it refuses an exe that has the controller patch; current builds don't).
+The older [Seamless Camera Patcher 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/camera-patcher-1.0)
+release has only this patch and refuses an exe that has the controller patch; use HyperBowl Patches 1.0 instead.
 
 ## Controller support
 

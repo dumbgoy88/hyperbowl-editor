@@ -3,6 +3,8 @@
 A small Windows program (9 KB, no installer) that adds the seamless camera patch to `Hyperbowl_unpacked.exe`, the
 DRM-free HyperBowl Arcade Edition exe. It's the same patch as the editor's *Game → Seamless Camera Turning*.
 
+**Download:** [Seamless Camera Patcher 1.0](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/camera-patcher-1.0).
+
 On stages where the camera turns with the ball (`lock_forward 0`), the camera keeps turning smoothly all the way
 round instead of swinging back the long way when the ball heads backwards. Stages whose camera faces down the lane
 play exactly as before.

@@ -142,8 +142,19 @@ def test_standalone_patchers(tmp_path, original):
         P._write(old, older(), True)
         exe.write_bytes(bytes(old))
         assert run(controller, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
+    # all patches at once: adds both, updates older ones, and removes both when run again
+    every = tmp_path / "bin" / "HyperBowl-All-Patches-Patcher.exe"
+    latest = P.set_patch(P.set_patch(original, "seamless_camera", True), "xinput", True)
+    exe.write_bytes(original)
+    assert run(every, "/yes", "/quiet") == 0 and exe.read_bytes() == latest
+    assert run(every, "/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256
+    mixed = bytearray(P.set_patch(original, "seamless_camera", True))      # camera + the first controller patch
+    P._write(mixed, P.PATCHES["xinput"].old[-1](), True)
+    exe.write_bytes(bytes(mixed))
+    assert run(every, "/yes", "/quiet") == 0 and exe.read_bytes() == latest
     exe.write_bytes(original[:-1] + b"x")
     assert run(controller, "/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
+    assert run(every, "/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
 
 
 def test_patcher_header_matches_exe_patch(original):

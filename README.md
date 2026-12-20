@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 21:58 EST** · **One patcher for everything.** `HyperBowl-All-Patches-Patcher.exe` (from `tools/patcher`)
+  adds seamless camera turning and controller support in one go, updating older versions.
+
 - **2026-12-19 21:48 EST** · **Controller tuning.** Full stick is 1,500 mouse counts a second forward and back, and
   steering is more sensitive (2,250 sideways). The editor and the patcher update earlier versions.
 

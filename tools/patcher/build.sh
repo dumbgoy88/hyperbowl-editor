@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the patchers (32-bit Windows, no C runtime) with clang + lld-link, reproducibly, into a folder
-# (default dist/): HyperBowl-Seamless-Camera-Patcher.exe and HyperBowl-Controller-Patcher.exe.
+# (default dist/): HyperBowl-Seamless-Camera-Patcher.exe, HyperBowl-Controller-Patcher.exe and
+# HyperBowl-All-Patches-Patcher.exe (both at once).
 # Regenerate patch_data.h first if hbtools/exe_patch.py changed: python tools/patcher/make_header.py
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -19,7 +20,8 @@ for dll in "${!dlls[@]}"; do
   { echo "LIBRARY $dll.dll"; echo "EXPORTS"; for f in ${dlls[$dll]}; do echo "  $f"; done; } > "$work/$dll.def"
   llvm-dlltool -m i386 -k -d "$work/$dll.def" -l "$work/$dll.lib"
 done
-for pair in "PATCH_SEAMLESS_CAMERA:HyperBowl-Seamless-Camera-Patcher" "PATCH_XINPUT:HyperBowl-Controller-Patcher"; do
+for pair in "PATCH_SEAMLESS_CAMERA:HyperBowl-Seamless-Camera-Patcher" "PATCH_XINPUT:HyperBowl-Controller-Patcher" \
+            "PATCH_ALL:HyperBowl-All-Patches-Patcher"; do
   patch=${pair%%:*} name=${pair#*:}
   clang --target=i686-pc-windows-msvc -Os -ffreestanding -fno-builtin -fno-stack-protector \
     -fno-asynchronous-unwind-tables -Wall -Wextra -Werror -DPATCH="$patch" -c "$here/patcher.c" -o "$work/$name.obj"

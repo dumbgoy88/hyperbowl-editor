@@ -7,6 +7,7 @@ HyperBowl Arcade Edition exe, and combine: each one adds or removes only its own
 |---|---|
 | `HyperBowl-Seamless-Camera-Patcher.exe` | Seamless camera turning (below) |
 | `HyperBowl-Controller-Patcher.exe` | The left stick of an Xbox-style (XInput) controller rolls the ball, like the trackball. The mouse keeps working |
+| `HyperBowl-All-Patches-Patcher.exe` | Both at once (and updates older versions). Run again to remove both |
 
 The editor's *Game* menu has the same patches.
 

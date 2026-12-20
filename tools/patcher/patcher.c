@@ -1,5 +1,6 @@
 /* HyperBowl patchers: add (or remove) one patch in Hyperbowl_unpacked.exe. build.sh builds one exe per patch
- * (-DPATCH=PATCH_SEAMLESS_CAMERA or PATCH_XINPUT); see tools/hbtools/exe_patch.py for what each one does.
+ * (-DPATCH=PATCH_SEAMLESS_CAMERA or PATCH_XINPUT) and one with all of them (-DPATCH=PATCH_ALL); see
+ * tools/hbtools/exe_patch.py for what each one does.
  *
  * Usage: put the patcher next to Hyperbowl_unpacked.exe and run it, drag the exe onto it, or run
  *     <patcher>.exe [path\to\Hyperbowl_unpacked.exe] [/yes] [/quiet]
@@ -12,6 +13,7 @@
  */
 #include "patch_data.h"
 
+#define PATCH_ALL (-1)
 #ifndef PATCH
 #define PATCH PATCH_SEAMLESS_CAMERA
 #endif
@@ -84,6 +86,23 @@ static const wchar ASK_UPDATE[] =
     u"This HyperBowl has an older version of the controller patch.\n\n"
     u"Update it to this version? The stick then rolls the ball like a steady mouse movement.";
 static const wchar DONE_UPDATE[] = u"Done. Controller support is updated.";
+#elif PATCH == PATCH_ALL
+static const wchar TITLE[] = u"HyperBowl Patcher (camera + controller)";
+static const wchar ASK_ON[] =
+    u"Patch HyperBowl with all the patches?\n\n"
+    u"- Seamless camera turning: on stages where the camera turns with the ball, it keeps turning smoothly all the "
+    u"way round instead of swinging back when the ball heads backwards.\n"
+    u"- Controller support: the left stick of an Xbox-style (XInput) controller rolls the ball like the trackball. "
+    u"The mouse keeps working.\n\n"
+    u"Older versions of these patches are updated. A copy of the original is kept as "
+    u"Hyperbowl_unpacked.original.exe.";
+static const wchar ASK_OFF[] =
+    u"This HyperBowl already has seamless camera turning and controller support.\n\nRemove both patches?";
+static const wchar DONE_ON[] = u"Done. Seamless camera turning and controller support are on.\n\n"
+                               u"Run the patcher again to remove them.";
+static const wchar DONE_OFF[] = u"Done. Both patches are removed; Hyperbowl_unpacked.exe is the original again.";
+static const wchar ASK_UPDATE[] = u"";
+static const wchar DONE_UPDATE[] = u"";
 #else
 #error unknown PATCH
 #endif
@@ -291,20 +310,32 @@ void start(void) {
     if (!is_original_apart_from_patches(data, size))
         fail(u"This Hyperbowl_unpacked.exe is a different version (or changed by something else), "
              u"so it was left alone.");
-    was = state_of(data, PATCH);
-    on = was != 1;  /* off or an older version: (re)apply the current one */
+    {
+        int p, lo = PATCH == PATCH_ALL ? 0 : PATCH, hi = PATCH == PATCH_ALL ? PATCH_COUNT - 1 : PATCH;
+        int states[PATCH_COUNT], current = 1, older = 0;
+        for (p = lo; p <= hi; p++) {
+            states[p] = state_of(data, p);
+            if (states[p] != 1) current = 0;
+            if (states[p] > 1) older = 1;
+        }
+        on = !current;  /* anything off or older: (re)apply the current versions; all current: remove */
+        was = older && PATCH != PATCH_ALL ? 2 : 0;  /* the single patchers say "update" */
 
-    if (say(was > 1 ? ASK_UPDATE : on ? ASK_ON : ASK_OFF, MB_YESNO | MB_ICONQUESTION) != IDYES) ExitProcess(1);
+        if (say(was ? ASK_UPDATE : on ? ASK_ON : ASK_OFF, MB_YESNO | MB_ICONQUESTION) != IDYES) ExitProcess(1);
 
-    if (on) {  /* keep the original, written before any change; an existing copy is kept */
-        backup[0] = 0; wcat(backup, exe); folder_of(backup); wcat(backup, u"Hyperbowl_unpacked.original.exe");
-        if (!exists(backup) && !write_original(backup, data, size))
-            fail(u"Couldn't save a copy of the original exe; nothing was changed.");
+        if (on) {  /* keep the original, written before any change; an existing copy is kept */
+            backup[0] = 0; wcat(backup, exe); folder_of(backup); wcat(backup, u"Hyperbowl_unpacked.original.exe");
+            if (!exists(backup) && !write_original(backup, data, size))
+                fail(u"Couldn't save a copy of the original exe; nothing was changed.");
+        }
+        for (p = lo; p <= hi; p++) {
+            if (states[p]) apply(data, p, 0, states[p]);
+            if (on) apply(data, p, 1, 0);
+        }
+        for (p = lo; p <= hi; p++)
+            if (state_of(data, p) != on) fail(u"Internal check failed; nothing was changed.");
+        if (!is_original_apart_from_patches(data, size)) fail(u"Internal check failed; nothing was changed.");
     }
-    if (was) apply(data, PATCH, 0, was);
-    if (on) apply(data, PATCH, 1, 0);
-    if (state_of(data, PATCH) != on || !is_original_apart_from_patches(data, size))
-        fail(u"Internal check failed; nothing was changed.");
     temp[0] = 0; wcat(temp, exe); wcat(temp, u".patching");
     if (!write_all(temp, data, size, CREATE_ALWAYS)) {
         DeleteFileW(temp);
@@ -315,6 +346,6 @@ void start(void) {
         DeleteFileW(temp);
         fail(u"Couldn't replace Hyperbowl_unpacked.exe. Close the game and try again. Nothing was changed.");
     }
-    say(was > 1 ? DONE_UPDATE : on ? DONE_ON : DONE_OFF, MB_OK | MB_ICONINFO);
+    say(was ? DONE_UPDATE : on ? DONE_ON : DONE_OFF, MB_OK | MB_ICONINFO);
     ExitProcess(0);
 }

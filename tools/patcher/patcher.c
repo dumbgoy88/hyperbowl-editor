@@ -81,7 +81,7 @@ static const wchar DONE_ON[] = u"Done. Controller support is on: the left stick 
                                u"Run the patcher again to remove it.";
 static const wchar DONE_OFF[] = u"Done. Controller support is removed.";
 static const wchar ASK_UPDATE[] =
-    u"This HyperBowl has an older controller patch (the stick pushed harder the faster the game ran).\n\n"
+    u"This HyperBowl has an older version of the controller patch.\n\n"
     u"Update it to this version? The stick then rolls the ball like a steady mouse movement.";
 static const wchar DONE_UPDATE[] = u"Done. Controller support is updated.";
 #else

@@ -201,3 +201,6 @@ same 600 counts/s. In-game (Classic, exe with only the `xinput` patch, virtual p
 counts) and a mouse roll of 1,000 counts over ~1 s left the ball at about the same place down the lane at the same
 times. An exe with version 1 is recognised, updated (Game menu shows "Update Available"; the patcher offers an
 update) or removed. Restored the user's exe (camera + xinput 1) and Classic files (checksums match before).
+
+Update (2026-12-19): the user asked for twice the speed; `STICK_SPEED` is now 1,200 counts/s (xinput version 3;
+versions 1 and 2 are recognised and updated). Checked in the emulator, not re-run in-game.

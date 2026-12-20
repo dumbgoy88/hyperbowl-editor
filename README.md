@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 21:39 EST** · **Controller twice as fast.** Full stick is now 1,200 mouse counts a second (was 600).
+  The editor and the patcher update earlier versions.
+
 - **2026-12-19 21:32 EST** · **Controller speed fixed.** The stick now rolls the ball like a steady mouse movement,
   the same at any frame rate (it was far too strong). The editor and the patcher update the first version.
 

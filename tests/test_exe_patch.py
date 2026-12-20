@@ -137,10 +137,11 @@ def test_standalone_patchers(tmp_path, original):
     assert exe.read_bytes() == both
     assert run(camera, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
     assert run(controller, "/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256
-    old = bytearray(original)                                                 # an older controller patch
-    P._write(old, P.PATCHES["xinput"].old[0](), True)
-    exe.write_bytes(bytes(old))
-    assert run(controller, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
+    for older in P.PATCHES["xinput"].old:                                     # older controller patches update
+        old = bytearray(original)
+        P._write(old, older(), True)
+        exe.write_bytes(bytes(old))
+        assert run(controller, "/yes", "/quiet") == 0 and exe.read_bytes() == P.set_patch(original, "xinput", True)
     exe.write_bytes(original[:-1] + b"x")
     assert run(controller, "/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
 
@@ -258,12 +259,13 @@ def test_game_menu_controller_switch_keeps_the_true_original(qtbot, tmp_path, mo
     assert (tmp_path / "backups" / "Hyperbowl_unpacked.original.exe").read_bytes() == original
 
 
-def test_older_controller_patch_is_recognised_updated_and_removed(original):
-    old = P.PATCHES["xinput"].old[0]()
+@pytest.mark.parametrize("age", [0, 1])  # version 2 (600 counts/s), version 1 (per frame)
+def test_older_controller_patch_is_recognised_updated_and_removed(original, age):
+    old = P.PATCHES["xinput"].old[age]()
     v1 = bytearray(P.set_patch(original, "seamless_camera", True))
     P._write(v1, old, True)
     v1 = bytes(v1)
-    assert P.patch_version(v1, "xinput") == 2 and P.patch_state(v1, "xinput") is True
+    assert P.patch_version(v1, "xinput") == 2 + age and P.patch_state(v1, "xinput") is True
     assert P.original_of(v1) == original
     updated = P.set_patch(v1, "xinput", True)
     assert P.patch_version(updated, "xinput") == 1 and P.patch_version(updated, "seamless_camera") == 1

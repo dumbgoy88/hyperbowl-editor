@@ -51,7 +51,7 @@ TIME_GET_TIME = 0x4972A4
 LOAD_LIBRARY = 0x497174  # import address table entries
 GET_PROC_ADDRESS = 0x4970E0
 STICK_DEAD_ZONE = 7849   # XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE
-STICK_SPEED = 600        # mouse counts per second at full stick (a brisk, steady trackball push)
+STICK_SPEED = 1200       # mouse counts per second at full stick (v2 used 600; the user asked for twice that)
 STICK_RANGE = 32767 - STICK_DEAD_ZONE
 STICK_DIVISOR = STICK_RANGE * 1000 // STICK_SPEED   # (stick beyond the dead zone) x ms / this = counts
 MAX_STEP_MS = 50         # a long frame (loading, a pause) counts as 50 ms, so a held stick can't fling the ball
@@ -270,6 +270,18 @@ XINPUT_1_CODE = bytes.fromhex(
 )
 
 
+# xinput 2 (commit 4284075): by elapsed time like now, at 600 counts per second.
+XINPUT_2_CODE = bytes.fromhex(
+    "60a1400f570083f8010f840801000085c0755368500f5700ff157471490085c07520685e0f5700ff157471490085c075"
+    "11686c0f5700ff157471490085c07502eb10687c0f570050ff15e070490085c0750fc705400f570001000000e9b60000"
+    "00a3400f570083ec10546a00ffd085c00f859e000000ff15a47249008b0d440f5700a3440f570029c885c9750231c083"
+    "f8327605b83200000089c30fbf4424083da91e00007e072da91e0000eb103d57e1ffff7c0431c0eb0505a91e00000faf"
+    "c30305480f570099b93aa20000f7f98915480f570001070fbf44240a3da91e00007e072da91e0000eb103d57e1ffff7c"
+    "0431c0eb0505a91e00000fafc303054c0f570099b93aa20000f7f989154c0f570029470483c410615f5e83c410c20400"
+    "00000000000000000000000000000000"
+)
+
+
 @dataclass(frozen=True)
 class Patch:
     name: str
@@ -293,6 +305,10 @@ PATCHES = {
         (XCODE, bytes(XCODE_SIZE), _xinput_code()),
         (XSTATE, bytes(XDATA_SIZE), _xinput_data()),
     ], old=(lambda: [
+        (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
+        (XCODE, bytes(XCODE_SIZE), XINPUT_2_CODE),
+        (XSTATE, bytes(XDATA_SIZE), _xinput_data()),
+    ], lambda: [
         (XHOOK, XHOOK_BYTES, _jump(XHOOK, XCODE)),
         (XCODE, bytes(XCODE_SIZE), XINPUT_1_CODE),
         (XSTATE, bytes(XDATA_SIZE), bytes(XDATA_SIZE)),

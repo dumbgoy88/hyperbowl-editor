@@ -47,6 +47,7 @@ class ModelMaterial:
     name: str
     color: tuple[float, float, float, float] = (.8, .8, .8, 1.)
     image: bytes | None = None  # encoded picture (PNG/JPEG/...), multiplied by `color`
+    has_map: bool = field(default=False, compare=False, repr=False)  # the file named a picture (found or not)
 
 
 @dataclass
@@ -238,14 +239,22 @@ def load_obj(path: Path) -> Model:
         raise ModelError("The OBJ file has no faces")
     materials = {}
     for library in libraries:
-        found = find_file(path.parent, library)
+        found = find_file(path.parent, library) or _stand_in_library(path, names)
         if found is None:
             builder.model.warnings.append(f"Material library {library!r} not found")
             continue
+        if found.name != Path(library.replace("\\", "/")).name:
+            builder.model.warnings.append(f"Material library {library!r} not found; used {found.name}")
         materials.update(load_mtl(found, builder.model.warnings))
     for name, index in names.items():
         if name in materials:
             builder.model.materials[index] = materials[name]
+    for material in builder.model.materials:
+        # TrenchBroom sometimes writes a material with no map_Kd: find the picture by the material's name
+        if material.image is None and not material.has_map:
+            found = _picture_named(path.parent, material.name)
+            if found is not None:
+                material.image = found.read_bytes()
     table = np.asarray(texcoords, np.float64).reshape(-1, 2)
     uvs = [None if u is None or max(u) >= len(table) or min(u) < 0 else flip_v(table[u]) for u in face_uvs]
     builder.add(np.asarray(vertices).reshape(-1, 3), faces, uvs, face_materials)
@@ -279,8 +288,57 @@ def load_mtl(path: Path, warnings: list[str]) -> dict[str, ModelMaterial]:
                 i += 1 + arity[words[i]]
             reference = " ".join(words[i:])
             if reference:
+                current.has_map = True
                 current.image = read_picture(path.parent, reference, warnings)
     return result
+
+
+PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tga", ".bmp")
+
+
+def _stand_in_library(obj: Path, names: dict[str, int]) -> Path | None:
+    """The OBJ's mtllib is gone (renamed or moved): use <obj name>.mtl, else an MTL next to it defining its materials."""
+    try:
+        libraries = sorted(p for p in obj.parent.iterdir() if p.suffix.casefold() == ".mtl" and p.is_file())
+    except OSError:
+        return None
+    same = [p for p in libraries if p.stem.casefold() == obj.stem.casefold()]
+    if same:
+        return same[0]
+    wanted = set(names)
+    for library in libraries:
+        try:
+            text = library.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        defined = {line.split(None, 1)[1].strip() for line in text.splitlines()
+                   if line.startswith("newmtl ") and len(line.split(None, 1)) > 1}
+        if wanted and wanted <= defined:
+            return library
+    return None
+
+
+def _picture_named(base: Path, material: str) -> Path | None:
+    """A picture named after a material, e.g. 'qtex/Q1EX_026' → Q1EX_026.png beside the model or in a subfolder."""
+    relative = material.replace("\\", "/").strip("/")
+    stem = relative.rsplit("/", 1)[-1]
+    if not stem:
+        return None
+    for folder in (base, base / "textures"):
+        for suffix in PICTURE_SUFFIXES:
+            for candidate in (folder / f"{relative}{suffix}", folder / f"{stem}{suffix}"):
+                if candidate.is_file():
+                    return candidate
+    wanted = {f"{stem}{suffix}".casefold() for suffix in PICTURE_SUFFIXES}
+    for root, depth in ((base, 0), (base, 1), (base, 2)):
+        pattern = "/".join(["*"] * (depth + 1))
+        try:
+            found = next((p for p in sorted(root.glob(pattern)) if p.name.casefold() in wanted and p.is_file()), None)
+        except OSError:
+            found = None
+        if found is not None:
+            return found
+    return None
 
 
 # --------------------------------------------------------------------------------------------- STL

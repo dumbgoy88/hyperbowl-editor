@@ -10,6 +10,9 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 19:12 EST** · **OBJ textures from TrenchBroom exports.** When an OBJ points at a renamed or moved `.mtl`,
+  the import uses the one beside it. Materials with no texture line find their picture by name (`qtex/Q1EX_026` → `Q1EX_026.png`).
+
 - **2026-12-10 22:50 EST** · **Join pieces exactly.** Snap corners together, move along a tilted piece’s local axes,
   choose a rotation increment, or rotate and scale around a picked hinge.
 

@@ -81,6 +81,23 @@ def test_obj_missing_texture_warns(tmp_path):
     assert any("gone.png" in w for w in model.warnings)
 
 
+def test_obj_renamed_mtl_and_unmapped_materials(tmp_path):
+    """TrenchBroom exports: mtllib names a file that was renamed, and its materials have no map_Kd lines."""
+    (tmp_path / "level.obj").write_text(CUBE_OBJ.replace("mtllib cube.mtl", "mtllib _level.mtl")
+                                        .replace("usemtl picture", "usemtl qtex/Q1EX_026"))
+    (tmp_path / "level.mtl").write_text("newmtl red\nKd 1 0 0\nnewmtl qtex/Q1EX_026\n")
+    (tmp_path / "textures" / "qtex").mkdir(parents=True)
+    (tmp_path / "textures" / "qtex" / "Q1EX_026.png").write_bytes(png((0, 255, 0, 255)))
+    model = load_model(tmp_path / "level.obj")
+    assert model.materials[0].color[:3] == (1., 0., 0.) and model.materials[0].image is None
+    assert model.materials[1].image is not None
+    assert any("used level.mtl" in w for w in model.warnings)
+    # the pictures dumped flat beside the model are found too
+    (tmp_path / "textures" / "qtex" / "Q1EX_026.png").unlink()
+    (tmp_path / "Q1EX_026.png").write_bytes(png((0, 0, 255, 255)))
+    assert load_model(tmp_path / "level.obj").materials[1].image is not None
+
+
 def gltf_document(buffer: bytes) -> dict:
     """A triangle quad (two triangles), translated and turned 90 degrees about Y, with a textured material."""
     return {

@@ -85,3 +85,23 @@ def test_settings_dock_edits_through_undo(qtbot, tmp_path):
     assert value(read_settings(window.document.stage), "bowl_time").value == "60"
     window.document.undo.undo()
     assert value(read_settings(window.document.stage), "bowl_time").value == "25"
+
+
+def test_camera_turns_checkbox_writes_lock_forward_inverted(qtbot, tmp_path):
+    import shutil
+    from PySide6.QtWidgets import QCheckBox
+    from hbeditor.model.backend import BACKENDS
+    from hbeditor.views.window import MainWindow
+    data = tmp_path / "Data"
+    data.mkdir()
+    for name in ("level1.dat", "common.dat", "v5-regalleyscene1.enc", "v5-commonscenes.enc"):
+        shutil.copy(DATA / name, data / name)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.workflow.confirm_discard = lambda: True
+    window.document.open(BACKENDS["native"].open_stage(data, 1))
+    assert value(read_settings(window.document.stage), "lock_forward").value == "1"  # Classic: camera locked
+    box = next(w for w in window.settings.findChildren(QCheckBox))
+    assert not box.isChecked()
+    box.setChecked(True)  # "Camera turns with the ball"
+    assert value(read_settings(window.document.stage), "lock_forward").value == "0"

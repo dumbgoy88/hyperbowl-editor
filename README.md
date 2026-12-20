@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 19:48 EST** · **Camera that turns with the ball.** Stage Settings → *Camera turns with the ball* lets
+  the follow camera swing left and right with the ball (as on Yosemite), with a *Camera turn limit* in degrees.
+  Checked in-game.
+
 - **2026-12-19 19:12 EST** · **OBJ textures from TrenchBroom exports.** When an OBJ points at a renamed or moved `.mtl`,
   the import uses the one beside it. Materials with no texture line find their picture by name (`qtex/Q1EX_026` → `Q1EX_026.png`),
   and TrenchBroom’s pixel-unit texture coordinates (written when it couldn’t load the textures) are scaled back to the picture size.

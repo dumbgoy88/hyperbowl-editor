@@ -20,6 +20,7 @@ class Setting:
     minimum: float = -1e6
     maximum: float = 1e6
     verified: bool = False
+    inverted: bool = False  # bool shown as its opposite: ticked = script value 0
 
 
 SETTINGS = (
@@ -29,9 +30,15 @@ SETTINGS = (
             minimum=0, maximum=100000, verified=True),
     Setting("hyper_ball_speed", "Hyper ball speed", "float", "Speed scale for the ball (common default 25).",
             minimum=0, maximum=1000),
-    Setting("camera_max_aforward", "Camera max forward accel.", "float",
-            "How fast the follow camera may accelerate forward.", minimum=0, maximum=1000),
-    Setting("lock_forward", "Lock forward", "bool", "Prevents rolling the ball backwards (1 = on)."),
+    Setting("lock_forward", "Camera turns with the ball", "bool",
+            "Ticked: the camera swings left and right to follow the ball's direction (like Yosemite).\n"
+            "Unticked: the camera always faces straight down the lane and only follows from behind.\n"
+            "Before the first push the camera aims at the ball from where the fly-in ended, so make the\n"
+            "fly-in end behind the ball.", verified=True, inverted=True),
+    Setting("camera_max_aforward", "Camera turn limit", "float",
+            "With 'Camera turns with the ball' on: the camera only turns while the ball heads less than this\n"
+            "many degrees away from where the camera faces. Shipped stages use 5 to 10.",
+            "°", minimum=0, maximum=180),
     Setting("gutter_x", "Gutter X", "float", "Sideways distance at which the ball counts as a gutter ball."),
     Setting("gutter_y", "Gutter Y", "float", "Height below which the ball counts as in the gutter."),
     Setting("miss_z", "Miss line Z", "float", "Lane position past which a roll counts as finished."),

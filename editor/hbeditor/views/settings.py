@@ -76,7 +76,7 @@ class SettingsPanel(QScrollArea):
 
     @staticmethod
     def form() -> QFormLayout:
-        # label above field: the dock is narrow and labels like "Camera max forward accel." are long
+        # label above field: the dock is narrow and labels like "Camera turns with the ball" are long
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -104,8 +104,8 @@ class SettingsPanel(QScrollArea):
 
         if setting.kind == "bool":
             widget = QCheckBox()
-            widget.setChecked(bool(number))
-            widget.toggled.connect(lambda on: commit(1 if on else 0))
+            widget.setChecked(bool(number) != setting.inverted)
+            widget.toggled.connect(lambda on: commit(int(on != setting.inverted)))
         elif setting.kind == "int":
             widget = QSpinBox()
             widget.setRange(int(setting.minimum), int(setting.maximum))
@@ -117,6 +117,7 @@ class SettingsPanel(QScrollArea):
         else:
             widget = self.decimal(number)
             widget.setRange(setting.minimum, setting.maximum)
+            widget.setSuffix(f" {setting.unit}" if setting.unit else "")
             widget.editingFinished.connect(
                 lambda w=widget, initial=number: commit(w.value()) if w.value() != initial else None)
         box.addWidget(widget, 1)

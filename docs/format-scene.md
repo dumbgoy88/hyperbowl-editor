@@ -35,8 +35,9 @@ Floats may carry a C-style `f` suffix (`30.0f`). Bracketed lists (`[ 98 100 ]`) 
 
 Scene numbers (from `declare_scene`): 0 common, 1 Classic/RegAlley, 2 Rome, 3 High Seas/Ship, 4 SF 2099, 5 Yosemite/Forest, 6 Tokyo. Note the script *filenames* use different digits (`v5-forestscene3`, `v5-shipscene4`, `v5-sanfranciscoscene5`); the packs follow the scene number (`level3.dat` Ship, `level4.dat` SF, `level5.dat` Forest). Animation "flythru" indices are `250 + level`.
 
-Known `parameter` names: `bowl_time` (the roll time limit, 30 s), `trackball_force`, `hyper_ball_speed`, `lock_forward`,
-`camera_max_aforward`, `gutter_x`, `gutter_y`, `miss_z`, `pin_base_radius`, `go_auto_off_y`,
+Known `parameter` names: `bowl_time` (the roll time limit, 30 s), `trackball_force`, `hyper_ball_speed`, `lock_forward` (1 = camera
+always faces down the lane, 0 = it turns with the ball), `camera_max_aforward` (degrees: the camera only turns while
+the ball's heading differs by less; see in-game test 17), `gutter_x`, `gutter_y`, `miss_z`, `pin_base_radius`, `go_auto_off_y`,
 `num_strike_sounds`, `strike_sound_1..5`, `num_gutter_sounds`, `gutter_sound_1..2`,
 `record_path`, `record_n`, `record_filename` (attract-mode `.rec` recording), `steps`, `logo_duration`.
 

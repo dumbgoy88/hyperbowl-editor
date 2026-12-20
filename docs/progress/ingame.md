@@ -154,3 +154,15 @@ Pitfall that cost several runs: the user's installed `RegAlley_start.gaf` (ball 
 when a test installs only `level1.dat` + script, so test objects at z=12-30 were behind the camera. Install the
 original fly-in GAF with any test that assumes the normal start. Restored only this test's backups; the user's
 level1.dat, v5-regalleyscene1.enc and RegAlley_start.gaf checksums match before.
+
+## Test 17 (2026-12-19): PASS. `lock_forward 0` makes the follow camera turn with the ball
+Exe: the parameter reader stores `lock_forward` at game+0xF61 and copies it to the ball camera (+0x2D5) at each roll
+(0x4044B8). The camera update (0x4021CE) skips its turning routine (0x401D20) while it is set. `camera_max_aforward`
+is in degrees (×π/180 at 0x404537, camera +0x29C): the camera turns only while the heading difference is below it.
+Shipped values: lock 1 in Classic/Ship/Tokyo, 0 in Forest (limit 10); common limit 5, Rome/SF 10.
+In-game, Classic from the disc (level1.dat, script, RegAlley_start.gaf), the same diagonal roll (40 × dx 18, dy −25):
+- lock 1: the camera slides sideways but keeps facing straight down the lane.
+- lock 0, limit 90 and 30: the camera swings to the ball's heading; the lane rails cut diagonally across the view.
+Quirk: with lock 0, before the first push the camera looks ~60–90° left, apparently aiming at the ball from where
+Classic's fly-in ends, and swings back once the ball rolls. Restored only this test's backup; the user's level1.dat,
+v5-regalleyscene1.enc and RegAlley_start.gaf checksums match before.

@@ -20,6 +20,6 @@ for dll in "${!dlls[@]}"; do
 done
 clang --target=i686-pc-windows-msvc -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables \
   -Wall -Wextra -Werror -c "$here/patcher.c" -o "$work/patcher.obj"
-lld-link /nologo /nodefaultlib /entry:start /subsystem:windows /machine:x86 /safeseh:no /opt:ref /dynamicbase /nxcompat \
+lld-link /nologo /brepro /nodefaultlib /entry:start /subsystem:windows /machine:x86 /safeseh:no /opt:ref /dynamicbase /nxcompat \
   "$work/patcher.obj" "$work/kernel32.lib" "$work/user32.lib" "$work/shell32.lib" /out:"$out"
 echo "$out"

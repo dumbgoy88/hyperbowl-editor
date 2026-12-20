@@ -107,3 +107,45 @@ def test_game_menu_switch_patches_and_restores(qtbot, tmp_path, monkeypatch, ori
     assert (tmp_path / "backups" / "Hyperbowl_unpacked.original.exe").read_bytes() == original
     workflow.set_seamless_camera(False)
     assert hashlib.sha256(exe.read_bytes()).hexdigest() == P.EXE_SHA256
+
+
+@pytest.mark.skipif(not all(__import__("shutil").which(t) for t in ("clang", "lld-link", "llvm-dlltool", "wine")),
+                    reason="needs clang, lld-link, llvm-dlltool and wine")
+def test_standalone_patcher_exe(tmp_path, original):
+    """tools/patcher builds a Windows patcher that matches the editor's patch, reverts, and refuses other exes."""
+    import subprocess
+    root = Path(__file__).resolve().parents[1]
+    patcher = tmp_path / "patcher.exe"
+    subprocess.run(["bash", str(root / "tools/patcher/build.sh"), str(patcher)], check=True, capture_output=True)
+    exe = tmp_path / "Hyperbowl_unpacked.exe"
+    exe.write_bytes(original)
+    # a prefix of its own (kept between runs), so the test never touches the user's Wine prefixes
+    env = dict(os.environ, WINEDEBUG="-all", WINEPREFIX=str(root / ".pytest_cache" / "wineprefix"))
+
+    def run(*args):
+        return subprocess.run(["wine", str(patcher), *args], cwd=tmp_path, env=env, capture_output=True,
+                              timeout=120).returncode
+
+    digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
+    assert run("/yes", "/quiet") == 0 and digest(exe) == P.PATCHED_SHA256
+    assert digest(tmp_path / "Hyperbowl_unpacked.original.exe") == P.EXE_SHA256
+    assert run("/quiet") == 1 and digest(exe) == P.PATCHED_SHA256      # not confirmed: unchanged
+    assert run("/yes", "/quiet") == 0 and digest(exe) == P.EXE_SHA256  # removes it
+    exe.write_bytes(original[:-1] + b"x")
+    assert run("/yes", "/quiet") == 2 and exe.read_bytes() == original[:-1] + b"x"
+
+
+def test_patcher_header_matches_exe_patch(original):
+    """patch_data.h (committed, generated) must hold exactly what hbtools.exe_patch writes."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    header = (root / "tools/patcher/patch_data.h").read_text()
+    arrays = {name: bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})\b", body))
+              for name, body in re.findall(r"(\w+)\[\d*\] = \{(.*?)\};", header, re.S)}
+    patched = P.set_seamless_camera(original, True)
+    for i, (va, size) in enumerate(((P.HOOK, 5), (P.CAVE, P.CAVE_SIZE))):
+        offset = P._va_to_offset(original, va)
+        assert f"{{0x{offset:x}u, {size}u, SPAN{i}_BEFORE, SPAN{i}_AFTER}}" in header
+        assert arrays[f"SPAN{i}_BEFORE"] == original[offset:offset + size]
+        assert arrays[f"SPAN{i}_AFTER"] == patched[offset:offset + size]
+    assert arrays["PATCHED_SHA"].hex() == P.PATCHED_SHA256 and arrays["ORIGINAL_SHA"].hex() == P.EXE_SHA256

@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 20:45 EST** · **Stand-alone camera patcher.** `tools/patcher` builds a 9 KB Windows program that gives
+  any player's original `Hyperbowl_unpacked.exe` seamless camera turning (and removes it again). See
+  [tools/patcher/README.md](tools/patcher/README.md).
+
 - **2026-12-19 20:09 EST** · **Seamless camera turning.** *Game → Seamless Camera Turning* patches the game so a
   camera that turns with the ball keeps turning smoothly all the way round, instead of swinging back at straight
   backwards. Reversible; the original exe is kept.

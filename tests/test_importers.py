@@ -98,6 +98,24 @@ def test_obj_renamed_mtl_and_unmapped_materials(tmp_path):
     assert load_model(tmp_path / "level.obj").materials[1].image is not None
 
 
+def test_obj_pixel_uvs_without_map_are_rescaled(tmp_path):
+    """TrenchBroom writes UVs in pixels for a texture it couldn't load (and no map_Kd); divide by the picture size."""
+    from PIL import Image
+    quad = "v 0 0 0\nv 64 0 0\nv 64 32 0\nv 0 32 0\nvt 0 0\nvt 128 0\nvt 128 64\nvt 0 64\n"
+    (tmp_path / "level.obj").write_text("mtllib level.mtl\n" + quad + "usemtl qtex/WALL\nf 1/1 2/2 3/3 4/4\n"
+                                        "usemtl plain\nf 1/1 3/3 4/4\n")
+    (tmp_path / "level.mtl").write_text("newmtl qtex/WALL\nnewmtl plain\nKd 1 0 0\n")
+    Image.new("RGB", (64, 32)).save(tmp_path / "WALL.png")
+    model = load_model(tmp_path / "level.obj")
+    assert np.allclose(np.ptp(model.uvs[0], axis=0), (2, 2))  # 128x64 pixels on a 64x32 picture = 2x2 repeats
+    assert np.allclose(np.ptp(model.uvs[1], axis=0), (128, 64))  # no picture found: left alone
+    assert any("pixels" in w for w in model.warnings)
+    # ordinary 0-1 UVs on an unmapped material are not touched
+    (tmp_path / "level.obj").write_text((tmp_path / "level.obj").read_text().replace("128", "1").replace(" 64\n", " 1\n"))
+    model = load_model(tmp_path / "level.obj")
+    assert np.allclose(np.ptp(model.uvs[0], axis=0), (1, 1))
+
+
 def gltf_document(buffer: bytes) -> dict:
     """A triangle quad (two triangles), translated and turned 90 degrees about Y, with a textured material."""
     return {

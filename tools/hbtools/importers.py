@@ -249,14 +249,28 @@ def load_obj(path: Path) -> Model:
     for name, index in names.items():
         if name in materials:
             builder.model.materials[index] = materials[name]
-    for material in builder.model.materials:
-        # TrenchBroom sometimes writes a material with no map_Kd: find the picture by the material's name
+    table = np.asarray(texcoords, np.float64).reshape(-1, 2)
+    corners = [None if u is None or max(u) >= len(table) or min(u) < 0 else table[u] for u in face_uvs]
+    rescaled = []
+    for index, material in enumerate(builder.model.materials):
+        # TrenchBroom writes no map_Kd for a texture it couldn't load: find the picture by the material's name.
+        # It then also writes that material's UVs in pixels (as if the picture were 1x1), so scale them back.
         if material.image is None and not material.has_map:
             found = _picture_named(path.parent, material.name)
-            if found is not None:
-                material.image = found.read_bytes()
-    table = np.asarray(texcoords, np.float64).reshape(-1, 2)
-    uvs = [None if u is None or max(u) >= len(table) or min(u) < 0 else flip_v(table[u]) for u in face_uvs]
+            if found is None:
+                continue
+            material.image = found.read_bytes()
+            own = [i for i, (uv, m) in enumerate(zip(corners, face_materials)) if m == index and uv is not None]
+            if own and _in_pixels([corners[i] for i in own]):
+                size = _picture_size(material.image)
+                if size is not None:
+                    for i in own:
+                        corners[i] = corners[i] / size
+                    rescaled.append(material.name)
+    if rescaled:
+        builder.model.warnings.append(f"Texture coordinates in pixels (no texture named in the MTL) were scaled to "
+                                      f"the picture size for {len(rescaled)} material(s)")
+    uvs = [None if uv is None else flip_v(uv) for uv in corners]
     builder.add(np.asarray(vertices).reshape(-1, 3), faces, uvs, face_materials)
     return builder.finish()
 
@@ -294,6 +308,21 @@ def load_mtl(path: Path, warnings: list[str]) -> dict[str, ModelMaterial]:
 
 
 PICTURE_SUFFIXES = (".png", ".jpg", ".jpeg", ".tga", ".bmp")
+
+
+def _in_pixels(face_uvs: list[np.ndarray]) -> bool:
+    """Pixel UVs: a typical face spans many texture widths (normal 0-1 UVs rarely repeat more than a few times)."""
+    spans = [float(np.ptp(uv, axis=0).max()) for uv in face_uvs]
+    return float(np.median(spans)) > 4
+
+
+def _picture_size(data: bytes) -> np.ndarray | None:
+    try:
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as picture:
+            return np.array(picture.size, np.float64)
+    except Exception:  # noqa: BLE001 - an unreadable picture keeps its UVs
+        return None
 
 
 def _stand_in_library(obj: Path, names: dict[str, int]) -> Path | None:

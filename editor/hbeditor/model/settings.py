@@ -37,7 +37,8 @@ SETTINGS = (
             "fly-in end behind the ball.", verified=True, inverted=True),
     Setting("camera_max_aforward", "Camera turn limit", "float",
             "With 'Camera turns with the ball' on: the camera only turns while the ball heads less than this\n"
-            "many degrees away from where the camera faces (180 or more: always). Shipped stages use 5 to 10.",
+            "many degrees away from where the camera faces (180 or more: always). Shipped stages use 5 to 10.\n"
+            "To keep turning smoothly past straight backwards, turn on Game → Seamless Camera Turning.",
             "°", minimum=0, maximum=360),
     Setting("gutter_x", "Gutter X", "float", "Sideways distance at which the ball counts as a gutter ball."),
     Setting("gutter_y", "Gutter Y", "float", "Height below which the ball counts as in the gutter."),

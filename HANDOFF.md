@@ -22,7 +22,7 @@ components needs each guide it touches. The model guide has a checklist for addi
 
 ## Setup
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest unicorn
 mkdir -p research/original research/decoded          # gitignored; only needed for format work
 D=~/Games/Hyperbowl/disc/HyperSrc/Data
 cp $D/*.dat $D/*.enc ~/Games/Hyperbowl/compat/HyperBowl-unpacked/Hyperbowl_unpacked.exe research/original/

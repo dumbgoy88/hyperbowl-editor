@@ -10,6 +10,10 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-19 20:09 EST** · **Seamless camera turning.** *Game → Seamless Camera Turning* patches the game so a
+  camera that turns with the ball keeps turning smoothly all the way round, instead of swinging back at straight
+  backwards. Reversible; the original exe is kept.
+
 - **2026-12-19 19:48 EST** · **Camera that turns with the ball.** Stage Settings → *Camera turns with the ball* lets
   the follow camera swing left and right with the ball (as on Yosemite), with a *Camera turn limit* in degrees.
   Checked in-game.

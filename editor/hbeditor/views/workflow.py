@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPushButton, QWidget,
 )
 
+from hbtools.exe_patch import PatchError, seamless_camera_state, set_seamless_camera
+
 from ..io.install import install_files, latest_backup, restore_files, targets
 from ..io.project import atomic_write, load_project, save_project
 from ..model.backend import BACKENDS, Project, STAGE_FILE_NAMES
@@ -368,6 +370,43 @@ class Workflow(QObject):
             if answer == BUTTON.Yes:
                 restore_files(data_dir, backup)
                 self.window.note(f"Restored Data files from {backup.name}.")
+        except (OSError, ValueError) as error:
+            self.fail(error)
+
+    @property
+    def game_exe(self) -> Path:
+        return self.target.parent / "Hyperbowl_unpacked.exe"
+
+    def seamless_camera(self) -> bool | None:
+        """Whether the game exe has the seamless camera patch (None: no exe, or one the patch doesn't know)."""
+        try:
+            return seamless_camera_state(self.game_exe.read_bytes())
+        except (OSError, ValueError):
+            return None
+
+    def set_seamless_camera(self, on: bool) -> None:
+        try:
+            exe = self.game_exe
+            data = exe.read_bytes()
+            if seamless_camera_state(data) is None:
+                raise PatchError(f"{exe.name} isn't the game version the camera patch was made for.")
+            if on and QMessageBox.question(
+                self.window, "Seamless camera turning",
+                "Patch the game so a camera that turns with the ball keeps turning smoothly past straight "
+                "backwards, instead of swinging back the long way?\n\n"
+                f"This changes {exe} (a copy is kept in the backups folder). Stages whose camera faces down the "
+                "lane are not affected. Players of your stage need the same patch to see it.",
+                BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel,
+            ) != BUTTON.Yes:
+                return
+            if on:
+                self.backups.mkdir(parents=True, exist_ok=True)
+                copy = self.backups / f"{exe.stem}.original{exe.suffix}"
+                if not copy.exists():
+                    atomic_write(copy, data)
+            atomic_write(exe, set_seamless_camera(data, on))
+            self.window.note("Seamless camera turning is on." if on else "Seamless camera turning is off "
+                             "(the game exe is back to the original).")
         except (OSError, ValueError) as error:
             self.fail(error)
 

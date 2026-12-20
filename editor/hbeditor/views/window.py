@@ -219,6 +219,22 @@ class MainWindow(QMainWindow):
         install = self.action("Install && Play…", workflow.install)
         game.addAction(install)
         game.addAction(self.action("Restore Originals…", workflow.restore))
+        game.addSeparator()
+        seamless = self.action("Seamless Camera Turning (Patches the Game)", workflow.set_seamless_camera)
+        seamless.setCheckable(True)
+        seamless.setToolTip("For stages where the camera turns with the ball: keep turning smoothly all the way "
+                            "round instead of swinging back at straight backwards.")
+        game.addAction(seamless)
+        self.seamless_camera = seamless
+
+        def show_game_menu() -> None:
+            state = workflow.seamless_camera()
+            seamless.setEnabled(state is not None)
+            seamless.blockSignals(True)
+            seamless.setChecked(bool(state))
+            seamless.blockSignals(False)
+
+        game.aboutToShow.connect(show_game_menu)
 
         toolbar = QToolBar("Editor", self)
         toolbar.setObjectName("Editor toolbar")

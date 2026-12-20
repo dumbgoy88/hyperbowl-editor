@@ -9,6 +9,7 @@ Plain Python + numpy/Pillow, with no Qt and no imports from `hbeditor`. Git rule
 | `scene.py` | `.enc` stage scripts: codec, command table, validator, `FIELDS` | `docs/format-scene.md` |
 | `misc.py` | `.bwl`, `.rec`, `.fnt`, `.db`, GX text (`.gaf` etc.) | `docs/format-misc.md` |
 | `export.py` / `survey.py` | Pack → GLB / inventory of placeable nodes | |
+| `exe_patch.py` | Optional, reversible game-exe patches (seamless camera turning) | in-game test 18 |
 
 The specs are long: grep them for the field or command you need. `tools/re/` has the exe-inspection scripts.
 

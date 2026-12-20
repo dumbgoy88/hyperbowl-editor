@@ -166,3 +166,16 @@ In-game, Classic from the disc (level1.dat, script, RegAlley_start.gaf), the sam
 Quirk: with lock 0, before the first push the camera looks ~60–90° left, apparently aiming at the ball from where
 Classic's fly-in ends, and swings back once the ball rolls. Restored only this test's backup; the user's level1.dat,
 v5-regalleyscene1.enc and RegAlley_start.gaf checksums match before.
+
+## Test 18 (2026-12-19): camera wrap patch runs in-game; turning logic verified in an emulator
+Cause (exe): the ball camera keeps its yaw (+0x298) as a plain angle and steps it toward the ball's heading
+(-π..π from atan-style math at 0x401E3A-0x401EC4) with no wrap, so a heading crossing straight backwards jumps
+±2π and the camera swings back the long way. The `camera_max_aforward` check (0x401EDB) is on the heading itself.
+`hbtools.exe_patch.seamless_camera`: 0x401EEE jumps to a cave in `.ray` (0x570E80, after the import table) that
+wraps the yaw into -π..π and replaces the heading with yaw + the shortest turn, then runs the original code.
+`tests/test_exe_patch.py` runs the real step in `unicorn`: 170° → heading −170° goes to 178.6° (original: 161.4°),
+small turns are unchanged, a ball circling 400 frames never swings back. In-game (Classic, lock 0, limit 360,
+99 s timer, patched exe): the game runs normally and the camera turns with the ball; scripted mouse input never
+drove the ball through a clean full circle, so the wrap itself was not seen on screen. A first build of the patch
+wrote a 20-byte-short exe (the game still ran); the test now checks size and exact revert. Restored the user's exe
+and Classic files (checksums match before).

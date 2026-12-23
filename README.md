@@ -10,6 +10,11 @@ minute later.
 
 ## Latest updates
 
+- **2026-12-22 23:18 EST** · **Bug and usability sweep.** Clearer toolbar, Install & Play always in view (F5), W/E/R tool keys, a Help
+  menu (F1), and lanes that open behind the ball. Fixes for lost autosaves, pasted text damaging scripts, incomplete
+  Delete and Restore Originals, and more: [full list](docs/progress/sweep-2026-12.md). If it causes trouble:
+  [how to go back](docs/ROLLBACK.md).
+
 - **2026-12-19 22:06 EST** · **Editor v0.2.0.** [Linux AppImage](https://github.com/dumbgoy88/hyperbowl-editor/releases/tag/v0.2.0)
   with everything above: model import, the turning camera, and the game patches in the *Game* menu.
 
@@ -220,20 +225,20 @@ Open **HyperBowl Editor** from your app menu (or run `./run-editor.sh`), then:
    a value in the toolbar's **Fly** box, to set the fly speed. It's remembered. **F** frames the selection, Ctrl+7/1/3 look from the top/front/side, and **H**
    hides the selection (Shift+H isolates it, Alt+H shows everything again).
 3. **Change something:** click a tower and drag the arrows, or use **Add → Box** and put it on the lane.
-4. **Game → Install & Play.** The editor backs up the game's files, installs your lane, and starts HyperBowl.
+4. **Install & Play** (top right, or F5). The editor backs up the game's files, installs your lane, and starts HyperBowl.
    **Game → Restore Originals** puts everything back.
 
 With **Move** active, hold **V** as you start a left drag on the selection or its gizmo. Release over another
-piece’s vertex to join the two marked corners. **L** toggles local axes for Move and Scale. The angle beside
+piece’s vertex to join the two marked corners. **L** toggles local axes for Move and Scale. **W**, **E** and **R** pick Move, Rotate and Scale. The angle beside
 **Grid** sets the rotation increment for **Snap** or **Shift**. Choose **Selection centre** or **Each origin**
-in the pivot menu, or press **P** and click a surface for a custom pivot. Hold **V** during that click to pick a
-vertex. To clear the point, change pivot modes or press **P**, then **Esc**.
+in the pivot menu, or press **P** (or pick **Custom point**) and click a surface for a custom pivot. Hold **V** during that click to pick a
+vertex. To clear the point, change pivot modes or press **P**, then **Esc**. **F1** lists every shortcut.
 
 **M** activates Measure. Click two surfaces and press Esc to clear the ruler.
 
 In the viewport, Ctrl+Alt+1–9 saves a camera bookmark and Alt+1–9 recalls it.
 
-Open **View → Undo History** and click a row to jump to that edit. Click the ball-start row in **Problems** to select the spawn point.
+Open **View → Panels → Undo History** and click a row to jump to that edit. Click the ball-start row in **Problems** to select the spawn point.
 
 Everything is undoable (Ctrl+Z), and **File → Save Project** keeps your work in a `.hbproj` file. Unsaved work is
 autosaved every 90 seconds, and the editor offers to recover it after a crash.
@@ -249,7 +254,7 @@ autosaved every 90 seconds, and the editor offers to recover it after a crash.
 
 Game-tested editing features ([test log](docs/progress/ingame.md)):
 
-- **Move level geometry.** The Outliner's *Level geometry* group lists the lane's parts (towers, lane, walls, pin
+- **Move level geometry.** The Outliner's *Lane pieces* group lists the lane's parts (towers, lane, walls, pin
   rack…). Click one, or click it in the 3D view, and use the Move/Rotate/Scale handles, or type values in
   Properties. Moved pins keep their physics and scoring.
 - **Edit single pieces.** Properties → *Expand into parts* splits a group, e.g. the pin rack into ten pins.
@@ -328,6 +333,9 @@ Roadmaps: [editor quality of life](docs/PLAN-editor-qol.md) · [models and geome
 ---
 
 ## For developers
+
+Working on this with Claude Code? Start with [docs/WORKING-WITH-CLAUDE.md](docs/WORKING-WITH-CLAUDE.md). Something broke?
+[docs/ROLLBACK.md](docs/ROLLBACK.md).
 
 - **Format specs:** [`docs/format-dat.md`](docs/format-dat.md) (level packs), [`docs/format-scene.md`](docs/format-scene.md)
   (scene scripts), [`docs/format-misc.md`](docs/format-misc.md) (images, recordings, fonts, GX text).

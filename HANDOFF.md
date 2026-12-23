@@ -3,7 +3,8 @@
 Goal: a **native desktop level editor (Python + PySide6)** for the original PC *HyperBowl Arcade Edition*
 (2001, not the Unity port), so people can build and modify bowling stages. Any custom level is only a test.
 
-Git rules are in [AGENTS.md](AGENTS.md). **Read only the guide for the part you're working on.** Open other guides,
+Git rules are in [AGENTS.md](AGENTS.md); undoing things is in [docs/ROLLBACK.md](docs/ROLLBACK.md). For the humans:
+[docs/WORKING-WITH-CLAUDE.md](docs/WORKING-WITH-CLAUDE.md). **Read only the guide for the part you're working on.** Open other guides,
 logs and specs when the task leads there. Don't read all of `docs/` up front.
 
 ## Components
@@ -22,7 +23,7 @@ components needs each guide it touches. The model guide has a checklist for addi
 
 ## Setup
 ```sh
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest unicorn
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt capstone pefile numpy pillow pytest pytest-xdist unicorn
 mkdir -p research/original research/decoded          # gitignored; only needed for format work
 D=~/Games/Hyperbowl/disc/HyperSrc/Data
 cp $D/*.dat $D/*.enc ~/Games/Hyperbowl/compat/HyperBowl-unpacked/Hyperbowl_unpacked.exe research/original/
@@ -32,10 +33,9 @@ PYTHONPATH=editor:tools .venv/bin/python -m hbeditor        # the editor
 
 ## Tests
 ```sh
-QT_QPA_PLATFORM=offscreen systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 \
-  .venv/bin/python -m pytest -q [tests/test_x.py ...]
+tools/test.sh [tests/test_x.py ...]     # parallel, off-screen, memory-capped; everything takes about 20 s
 ```
-Each guide lists its tests. Run those while working, and the full suite (about a minute) before pushing. Tests that
+Each guide lists its tests. Run those while working, and the full suite before pushing. Tests that
 need game files use `HB_DATA`, which `tests/conftest.py` sets to the disc copy above when it exists.
 
 ## Key facts
@@ -50,7 +50,8 @@ need game files use `HB_DATA`, which `tests/conftest.py` sets to the disc copy a
 - **The repo is public: never commit game files** (ISO, Data, exe, raw assets).
 - The game reads `~/Games/Hyperbowl/prefix/drive_c/Hyper Entertainment/HyperBowl Arcade Edition/Data/`. Back it up
   before writing, and follow the in-game guide: the user's own level may be installed there.
-- Memory: this work once ran the machine out of memory. Use the 3 GB cap above for tests and heavy scripts, and run
+- Memory: this work once ran the machine out of memory. Run tests with `tools/test.sh` (capped at 6 GB) and heavy
+  scripts under `systemd-run --user --scope -p MemoryMax=3G -p MemorySwapMax=0`, and run
   `python tools/watchdog.py --min-available 6` in the background for heavy or in-game work. It kills the largest
   venv-python/pytest/wine/gamescope process below 6 GB free.
 - Never `assert big_bytes == other_bytes` or let pytest print a `hbtools.dat` object graph. Compare digests.
@@ -62,4 +63,5 @@ need game files use `HB_DATA`, which `tests/conftest.py` sets to the disc copy a
 - Plans and open ideas → [docs/PLAN-editor-qol.md](docs/PLAN-editor-qol.md) (current roadmap; next is the spline
   track tool) and [docs/PLAN-models-geometry.md](docs/PLAN-models-geometry.md).
 - User-visible milestones → README "Latest updates". Older session notes are in [docs/history.md](docs/history.md).
-- Commit trailer: `Co-Authored-By: Codex <noreply@openai.com>` or `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Commit trailer: name the agent that did the work, e.g. `Co-Authored-By: Codex <noreply@openai.com>` or
+  `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.

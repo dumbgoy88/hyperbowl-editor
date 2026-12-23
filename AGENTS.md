@@ -7,6 +7,9 @@ someone else may be pushing to the same branch. Follow these rules exactly.
 Project context lives in [HANDOFF.md](HANDOFF.md). Read it after this file. It is one page and lists a short guide per
 component. Read the guide for the part you're changing, and leave the rest of `docs/` until you need it.
 
+Claude Code users: `/hb-start`, `/hb-ship` and `/hb-rollback` (in `.claude/skills/`) run these rules for you.
+[docs/WORKING-WITH-CLAUDE.md](docs/WORKING-WITH-CLAUDE.md) is the short guide for the humans.
+
 ## Branch protection already on `main` (GitHub ruleset "Protect main")
 - Force-pushes are rejected. History cannot be rewritten.
 - `main` cannot be deleted.
@@ -58,6 +61,7 @@ re-test, then push again. **Never** use `--force`, `--force-with-lease`, or `git
 - After resolving: `git add <files>` → `git rebase --continue` → run the tests → push.
 
 ## Undoing mistakes (revert, never rewrite)
+Step-by-step instructions for every case, including the game's files: [docs/ROLLBACK.md](docs/ROLLBACK.md).
 Commits on `main` are shared. Undo them by adding new commits:
 ```sh
 git revert <sha>                                   # undo one commit

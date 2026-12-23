@@ -111,7 +111,7 @@ def test_game_menu_switch_patches_and_restores(qtbot, tmp_path, monkeypatch, ori
 
 @pytest.mark.skipif(not all(__import__("shutil").which(t) for t in ("clang", "lld-link", "llvm-dlltool", "wine")),
                     reason="needs clang, lld-link, llvm-dlltool and wine")
-def test_standalone_patchers(tmp_path, original):
+def test_standalone_patchers(tmp_path, original, request):
     """tools/patcher builds one Windows patcher per patch; they match the editor's patches, combine, revert, and
     refuse other exes."""
     import subprocess
@@ -124,9 +124,14 @@ def test_standalone_patchers(tmp_path, original):
     # a prefix of its own (kept between runs), so the test never touches the user's Wine prefixes
     env = dict(os.environ, WINEDEBUG="-all", WINEPREFIX=str(root / ".pytest_cache" / "wineprefix"))
 
+    # Keep one Wine server up for all the runs below, and give it no pipes: Wine's background processes hold them
+    # open, and every run then waits several seconds for them.
+    quiet = dict(env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    request.addfinalizer(lambda: subprocess.run(["wineserver", "-k"], timeout=60, **quiet))
+    subprocess.run(["wineserver", "-p"], timeout=60, **quiet)
+
     def run(patcher, *args):
-        return subprocess.run(["wine", str(patcher), str(exe), *args], cwd=tmp_path, env=env, capture_output=True,
-                              timeout=120).returncode
+        return subprocess.run(["wine", str(patcher), str(exe), *args], cwd=tmp_path, timeout=120, **quiet).returncode
 
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
     assert run(camera, "/yes", "/quiet") == 0 and digest(exe) == P.PATCHED_SHA256

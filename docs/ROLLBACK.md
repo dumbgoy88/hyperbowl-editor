@@ -17,12 +17,8 @@ With Claude Code, type `/hb-rollback` and say what broke. It follows this page a
 Before 1 or 2, get up to date and make sure you have no unfinished work: `git status`, then `git pull`.
 
 ## 1. Undo the 22 December 2026 sweep
-The last commit before it is `05fdc61`. [What it changed](progress/sweep-2026-12.md):
-
-| Commit | What it is | Undo it if |
-|---|---|---|
-| `f05af26` | Bug fixes and the new interface | The editor misbehaves or you want the old interface |
-| `2cf727a` | Faster tests, invisible display for screenshots | The test scripts don't work for you |
+Everything in the editor changed in one commit, `f05af26` ([what it changed](progress/sweep-2026-12.md)). The commits
+around it only touch tests and documentation, so they can stay. The last commit before the sweep is `05fdc61`.
 
 ```sh
 git revert --no-edit f05af26      # the old editor is back, everything else stays

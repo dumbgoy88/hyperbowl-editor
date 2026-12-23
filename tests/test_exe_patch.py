@@ -128,7 +128,9 @@ def test_standalone_patchers(tmp_path, original, request):
     # open, and every run then waits several seconds for them.
     quiet = dict(env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     request.addfinalizer(lambda: subprocess.run(["wineserver", "-k"], timeout=60, **quiet))
+    Path(env["WINEPREFIX"]).mkdir(parents=True, exist_ok=True)
     subprocess.run(["wineserver", "-p"], timeout=60, **quiet)
+    subprocess.run(["wineboot", "-u"], timeout=120, **quiet)  # finish a new prefix before the first patcher runs
 
     def run(patcher, *args):
         return subprocess.run(["wine", str(patcher), str(exe), *args], cwd=tmp_path, timeout=120, **quiet).returncode

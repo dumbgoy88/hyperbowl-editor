@@ -70,11 +70,15 @@ class Document(QObject):
 
     def open(self, project: Project) -> None:
         provider = BACKENDS[project.backend].mesh_provider(project)
-        self.project = project
+        before = self.project, self.provider
+        self.project, self.provider = project, provider
+        try:
+            self.sync_textures()
+        except Exception:  # e.g. an added piece whose source is missing: keep the level that was open
+            self.project, self.provider = before
+            raise
         self.selection = set()
         self.selection_order.clear()
-        self.provider = provider
-        self.sync_textures()
         self.undo.clear()
         self.reset.emit()
         self.changed.emit()
@@ -136,6 +140,15 @@ class Document(QObject):
                       if isinstance(c, NodePrimitive) and c.name == names.get(path)), None)
         return replace(shape, name=name) if shape is not None else NodeCopy(path, name)
 
+    def copied_solidity(self, pairs) -> tuple:
+        """Solidity entries with those of each (source path, copy path) repeated for the copy, in order: a copy of a
+        piece the ball rolls through is one too."""
+        entries = list(self.project.solidity)
+        for source, copy in pairs:
+            entries += [(copy + path[len(source):], solid) for path, solid in self.project.solidity
+                        if path == source or path.startswith(source + "/")]
+        return tuple(entries)
+
     def duplicate_nodes(self) -> None:
         """Ctrl+D on level nodes: copy in place (shared meshes) and select the copies."""
         from ..model.native_nodes import NodeCopy
@@ -165,7 +178,8 @@ class Document(QObject):
                 e = edits[source]
                 edits[after[key].path] = NodeEdit(after[key].path, e.position, e.rotation, e.scale)
         self.provider.set_node_copies(self.project.node_copies, self.stage)  # back; change() re-syncs
-        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
+        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)), solidity=self.copied_solidity(
+            (origin[after[key].label], after[key].path) for key in sorted(new_keys) if after[key].label in origin))
         self.change(project, "Duplicate", new_keys)
 
     def paste_nodes(self, keys, offset=(0., 0., 0.)) -> list[str]:
@@ -310,6 +324,7 @@ class Document(QObject):
         copies = list(self.project.node_copies)
         names = {item.label for item in self.node_items().values()} | {c.name for c in copies}
         plan = []
+        origin = {}  # copy name -> the path it was copied from
         for key, item in nodes.items():
             n = 1
             for i in range(1, count + 1):
@@ -319,6 +334,7 @@ class Document(QObject):
                 names.add(name)
                 copies.append(self.copy_entry(item.path, name))
                 plan.append((name, self.node_pose(key), i))
+                origin[name] = item.path
         project = replace(self.project, node_copies=tuple(copies))
         before = set(self.node_items())
         try:
@@ -333,7 +349,8 @@ class Document(QObject):
             position = tuple(float(p + i * o) for p, o in zip(pose.position, offset))
             turn = tuple(float(r + i * d) for r, d in zip(pose.rotation, rotation))
             edits[item.path] = NodeEdit(item.path, position, turn, pose.scale)
-        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)))
+        project = replace(project, node_edits=tuple(edits[k] for k in sorted(edits)), solidity=self.copied_solidity(
+            (origin[name], by_name[name][1].path) for name, _, _ in plan))
         keys = [by_name[name][0] for name, _, _ in plan]
         self.change(project, f"Array ×{count}", set(keys))
         return keys
@@ -355,7 +372,8 @@ class Document(QObject):
         self.change(replace(self.project, node_copies=copies), f"Edit {entry.name}")
 
     def delete_nodes(self) -> bool:
-        """Delete selected added nodes; selected original nodes get their geometry removed instead.
+        """Delete selected added nodes; selected original nodes get their geometry removed instead. Selected
+        script commands go in the same undo step.
 
         Originals are never deleted from the pack (scripts refer to them by name). Returns True if handled.
         """
@@ -367,10 +385,13 @@ class Document(QObject):
         targets = sorted((i.path for i in nodes.values() if i.path in copy_paths),
                          key=lambda p: [int(x) if x.isdigit() else x for x in p.split("/")], reverse=True)
         originals = [k for k, i in nodes.items() if i.path not in copy_paths]
+        project = replace(self.project, stage=self.stage.remove(self.selection))
+        # Originals come first among their siblings, so deleting added nodes doesn't renumber them.
+        project = replace(project, removed_nodes=tuple(sorted(
+            {*project.removed_nodes, *(nodes[k].path for k in originals)})))
         if not targets:
-            self.remove_geometry(originals)  # originals keep their names for the scripts
+            self.change(project, "Remove geometry", set())  # originals keep their names for the scripts
             return True
-        project = self.project
         added = {path: twin.name for _, twin, path in getattr(self.provider, "_added_copies", [])}
         for path in targets:  # deepest/highest index first keeps earlier paths valid
             name = added.get(path)
@@ -394,7 +415,7 @@ class Document(QObject):
             project = replace(project, node_copies=tuple(copies), node_edits=tuple(edits),
                               expanded_nodes=tuple(expanded), removed_nodes=tuple(removed),
                               solidity=tuple(solidity))
-        self.change(project, "Delete copies", set())
+        self.change(project, "Delete selection" if originals else "Delete copies", set())
         return True
 
     def set_texture(self, material: str, png: bytes | None, label: str) -> None:

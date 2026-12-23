@@ -19,6 +19,7 @@ import io
 import json
 from pathlib import Path
 import struct
+import zlib
 from urllib.parse import unquote
 
 import numpy as np
@@ -700,7 +701,7 @@ def load_model(path) -> Model:
             return load_dae(path)
     except ModelError:
         raise
-    except (KeyError, IndexError, ValueError, TypeError, struct.error) as error:
+    except (KeyError, IndexError, ValueError, TypeError, struct.error, zlib.error) as error:
         raise ModelError(f"Couldn't read {path.name}: {error}") from error
     raise ModelError(f"Unsupported model format {suffix or path.name!r}; use one of "
                        + ", ".join(sorted(FORMATS)))

@@ -104,6 +104,7 @@ class TexturePicker(QDialog):
         buttons.accepted.connect(self.accept_current)
         buttons.rejected.connect(self.reject)
         self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.ok.setEnabled(False)
         layout = QVBoxLayout(self)
         layout.addWidget(split, 1)
         layout.addWidget(buttons)

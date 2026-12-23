@@ -2,7 +2,8 @@
 
     PYTHONPATH=editor:tools python tools/editor_shot.py out.png [--scene 1] [--select a_pin_1_10] [--move 0 0 0]
 
-Uses the real GPU (a window appears briefly). Data dir: $HB_DATA or the local disc copy.
+Uses the real GPU. A window appears briefly and takes keyboard focus, so on KDE run it on a virtual display instead
+(tools/offscreen.sh python tools/editor_shot.py ...). Data dir: $HB_DATA or the local disc copy.
 """
 import argparse
 import os
@@ -27,6 +28,7 @@ def main():
     parser.add_argument("--expand", help="expand this node first, then --select one of its parts")
     parser.add_argument("--prefab", nargs=4, action="append", metavar=("SCENE", "PATH", "X", "Z"),
                         help="place a prefab (scene 0-6, node path) dropped onto the surface at x, z")
+    parser.add_argument("--size", type=int, nargs=2, default=(1600, 1000), metavar=("W", "H"))
     parser.add_argument("--delay", type=int, default=2500, help="ms before the grab")
     args = parser.parse_args()
     data = Path(os.environ.get("HB_DATA", Path.home() / "Games/Hyperbowl/disc/HyperSrc/Data"))
@@ -36,12 +38,14 @@ def main():
     from hbeditor.views.window import MainWindow
 
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
     window = MainWindow()
     window.workflow.confirm_discard = lambda: True
-    window.resize(1600, 1000)
+    window.resize(*args.size)
     window.show()
     document = window.document
     document.open(BACKENDS["native"].open_stage(data, args.scene))
+    window.viewport.gl.view_start()
     if args.expand:
         key = next(k for k, v in document.node_items().items() if v.label == args.expand)
         document.expand_node(key)

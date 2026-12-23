@@ -79,10 +79,10 @@ def spawn_check(document):
     warning = solid is None or (other and other[0] < solid[0])
     details = []
     if other and warning:
-        details.append(f"first surface {other[1]} is non-solid (approximately {other[0]:.2f} units below)")
+        details.append(f"falls through {other[1]} ({other[0]:.2f} units below), which isn't solid")
     if solid:
-        details.append(f"first solid surface {solid[1]} is approximately {solid[0]:.2f} units below")
+        details.append(f"lands on {solid[1]}, {solid[0]:.2f} units below")
     else:
-        details.append("no solid surface below")
-    return Diagnostic(0, "Ball start (centre ray): " + "; ".join(details), "warning" if warning else "info",
+        details.append("nothing solid below to land on")
+    return Diagnostic(0, "Ball start: " + "; ".join(details), "warning" if warning else "info",
                       "real_ball")

@@ -28,6 +28,7 @@ root `AGENTS.md`, `HANDOFF.md`.
   edited node can't be expanded, and edited parts can't be collapsed.
 - `Project.node_copies` is one ordered list of `NodeCopy`/`NodePrimitive`/`NodePrefab`/`NodeImport`. Order matters.
 - Old `.hbproj` files must still load: give new saved fields a default.
+- A copy must also carry its source's solidity (`Document.copied_solidity`): entries are per path.
 - Export bakes static rotations into meshes (`bake_rotations`). Rotated slopes don't collide properly otherwise.
 - Materials: a private picture is a deep copy named `<shape>_picture`. `animate_uvs` scrolls materials by **name**, so
   a copy of a scrolling texture stays still. Imports need emission (`glow`, default 0.4); 0 renders black in-game.

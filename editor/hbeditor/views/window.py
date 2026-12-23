@@ -3,19 +3,23 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QSettings, QTimer, Qt, Slot
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtCore import QSettings, QSize, QTimer, QUrl, Qt, Slot
+from PySide6.QtGui import QAction, QActionGroup, QColor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDockWidget, QDoubleSpinBox, QInputDialog, QLabel, QListWidget, QListWidgetItem,
-    QMainWindow, QPlainTextEdit, QTabWidget, QToolBar, QUndoView,
+    QMainWindow, QMenu, QPlainTextEdit, QPushButton, QTabWidget, QToolBar,
+    QUndoView,
 )
 
 from ..commands.document import Document
 from ..model.backend import Project
 from ..model.demo import template
 from ..model.spawn import spawn_check
-from ..model.stage import Diagnostic
+from ..model.prefabs import STAGES
+from ..model.stage import Diagnostic, is_script
 from ..viewport.widget import Viewport
+from .help import GUIDE, REPORT, START, shortcuts_html, show_help
+from .icons import icon
 from .inspector import Inspector
 from .settings import SettingsPanel
 from .outliner import Assets, Outliner
@@ -43,10 +47,14 @@ class MainWindow(QMainWindow):
         self.viewport = Viewport(self.document)
         self.setCentralWidget(self.viewport)
         self.outliner = Outliner(self.document)
+        self.outliner.frame_requested.connect(lambda: self.viewport.gl.frame())
+        self.outliner.menu_requested.connect(self.piece_menu)
         self.assets = Assets(self.document)
         self.inspector = Inspector(self.document, self.note)
         self.script = Script(self.document)
         self.problems = QListWidget()
+        self.problems.setWordWrap(True)
+        self.problems.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.problems.itemActivated.connect(self.jump_to_problem)
         self.problems.itemClicked.connect(self.select_problem_node)
         self.log = QPlainTextEdit()
@@ -77,11 +85,11 @@ class MainWindow(QMainWindow):
         self.tabifyDockWidget(assets, prefabs)
         prefabs.raise_()
         self.splitDockWidget(script, problems, Qt.Orientation.Horizontal)
-        self.resizeDocks([left, right], [205, 285], Qt.Orientation.Horizontal)
-        self.resizeDocks([script, problems], [620, 235], Qt.Orientation.Horizontal)
-        self.resizeDocks([left, right], [300, 285], Qt.Orientation.Horizontal)
+        self.resizeDocks([script, problems], [540, 315], Qt.Orientation.Horizontal)
+        self.resizeDocks([left, right], [290, 315], Qt.Orientation.Horizontal)
         self.resizeDocks([left, assets, script], [380, 360, 205], Qt.Orientation.Vertical)
         self.build_actions()
+        self.default_layout = self.saveState()
         self.position_label = QLabel()
         self.statusBar().addPermanentWidget(self.position_label)
         self.note("Bowling Lane template loaded.")
@@ -143,6 +151,8 @@ class MainWindow(QMainWindow):
         file.addAction(self.action("Export Scale Reference (Ball and Pins)…", self.export_scale_reference))
         file.addSeparator()
         file.addAction(self.action("Preferences…", workflow.preferences))
+        file.addSeparator()
+        file.addAction(self.action("Quit", self.close, "Ctrl+Q"))
 
         edit = self.menuBar().addMenu("&Edit")
         undo = self.document.undo.createUndoAction(self, "Undo")
@@ -163,7 +173,9 @@ class MainWindow(QMainWindow):
         edit.addAction(self.action("Ball Skin…", self.ball_skin))
         edit.addAction(self.action("Reset Transform", self.reset_transform))
         edit.addAction(self.action("Restore All Removed Geometry", self.restore_removed))
-        edit.addAction(self.action("Select All Commands", self.select_all, "Ctrl+A"))
+        edit.addSeparator()
+        edit.addAction(self.action("Select All", self.select_all, "Ctrl+A"))
+        edit.addAction(self.action("Select All Script Commands", self.select_all_commands))
 
         add = self.menuBar().addMenu("&Add")
         for kind, label, keys in (("box", "Box", "Ctrl+Shift+B"), ("ramp", "Ramp", "Ctrl+Shift+R"),
@@ -212,11 +224,13 @@ class MainWindow(QMainWindow):
         view.addAction(markers)
         self.markers = markers
         view.addSeparator()
+        panels = view.addMenu("Panels")
         for dock in self.findChildren(QDockWidget):
-            view.addAction(dock.toggleViewAction())
+            panels.addAction(dock.toggleViewAction())
+        view.addAction(self.action("Reset Panel Layout", lambda: self.restoreState(self.default_layout)))
 
         game = self.menuBar().addMenu("&Game")
-        install = self.action("Install && Play…", workflow.install)
+        install = self.action("Install && Play…", workflow.install, "F5")
         game.addAction(install)
         game.addAction(self.action("Restore Originals…", workflow.restore))
         game.addSeparator()
@@ -249,26 +263,57 @@ class MainWindow(QMainWindow):
 
         game.aboutToShow.connect(show_game_menu)
 
+        helps = self.menuBar().addMenu("&Help")
+        helps.addAction(self.action("Getting Started", lambda: show_help(self, "Getting started", START)))
+        helps.addAction(self.action("Keyboard Shortcuts",
+                                    lambda: show_help(self, "Keyboard shortcuts", shortcuts_html()), "F1"))
+        helps.addSeparator()
+        helps.addAction(self.action("Online Guide", lambda: QDesktopServices.openUrl(QUrl(GUIDE))))
+        helps.addAction(self.action("Report a Problem", lambda: QDesktopServices.openUrl(QUrl(REPORT))))
+
+        # In the menu bar's corner, so it is never pushed off a narrow window's toolbar.
+        play = QPushButton("  Install && Play")
+        play.setObjectName("primary")
+        play.setIcon(icon("play", "#ffffff"))
+        play.setToolTip("Put this lane in the game and start it (F5). The game's files are backed up first.")
+        play.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        play.clicked.connect(install.trigger)
+        self.menuBar().setCornerWidget(play)
+        self.play_button = play  # the menu bar doesn't keep it alive
+
         toolbar = QToolBar("Editor", self)
         toolbar.setObjectName("Editor toolbar")
         toolbar.setMovable(False)
+        toolbar.setIconSize(QSize(18, 18))
         self.addToolBar(toolbar)
-        toolbar.addAction(save)
-        toolbar.addActions([undo, redo])
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+
+        def icon_only(action, name):
+            action.setIcon(icon(name))
+            toolbar.addAction(action)
+            toolbar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+
+        icon_only(save, "save")
+        save.setToolTip("Save the project (Ctrl+S)")
+        icon_only(undo, "undo")
+        icon_only(redo, "redo")
         toolbar.addSeparator()
         self.tools = QActionGroup(self)
-        for label in ("Move", "Rotate", "Scale", "Measure"):
-            action = QAction(label, self.tools)
+        for label, key, use in (("Move", "W", "Drag the arrows to move the selection"),
+                                ("Rotate", "E", "Drag the rings to turn the selection"),
+                                ("Scale", "R", "Drag the handles to resize the selection"),
+                                ("Measure", "M", "Click two points to see the distance and slope")):
+            action = QAction(icon(label.lower()), label, self.tools)
+            action.setToolTip(f"{use} ({key})")
             action.setCheckable(True)
             action.setChecked(label == "Move")
             action.triggered.connect(lambda checked=False, tool=label: self.set_tool(tool))
-            if label == "Measure":
-                shortcut = QShortcut(QKeySequence("M"), viewport)
-                shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
-                shortcut.activated.connect(action.trigger)
             toolbar.addAction(action)
-        toolbar.addAction(frame)
-        self.snap = QAction("Snap", self)
+        viewport.tool_requested.connect(self.choose_tool)
+        icon_only(frame, "frame")
+        frame.setToolTip("Go to the selection (F)")
+        toolbar.addSeparator()
+        self.snap = QAction(icon("snap"), "Snap", self)
         self.snap.setCheckable(True)
         self.snap.setToolTip("Snap movement and placement to the grid size, scale factors to 0.1, rotation to the chosen angle")
         self.snap.toggled.connect(self.set_snap)
@@ -296,8 +341,9 @@ class MainWindow(QMainWindow):
 
         self.angle.currentIndexChanged.connect(change_angle)
         toolbar.addWidget(self.angle)
-        local = toolbar.addAction("Local axes")
+        local = QAction("Local axes", self)
         local.setCheckable(True)
+        icon_only(local, "axes")
         local.setToolTip("Use the last selected piece’s axes for Move and Scale (L)")
 
         def set_local(enabled):
@@ -312,16 +358,15 @@ class MainWindow(QMainWindow):
         self.pivot.addItems(("Selection centre", "Each origin", "Custom point"))
         self.pivot.setToolTip("Rotation and scale pivot · P then click to place a custom point")
         self.pivot.currentTextChanged.connect(viewport.set_pivot_mode)
-        viewport.pivot_requested.connect(lambda: self.pivot.setCurrentText("Custom point"))
+        viewport.pivot_requested.connect(self.show_pivot_mode)
         toolbar.addWidget(self.pivot)
-        toolbar.addWidget(self.fly_speed_box())
         toolbar.addSeparator()
+        toolbar.addWidget(self.fly_speed_box())
         self.mode = QComboBox()
         self.mode.addItems(["Textured", "Solid", "Wireframe"])
+        self.mode.setToolTip("How the 3D view draws the lane")
         self.mode.currentTextChanged.connect(self.set_mode)
         toolbar.addWidget(self.mode)
-        toolbar.addSeparator()
-        toolbar.addAction(install)
 
         # Text controls consume their standard editing shortcuts before window actions.
         self.viewport.gl.setToolTip("Alt + drag to orbit · Middle drag to pan · Wheel to zoom\n"
@@ -395,6 +440,34 @@ class MainWindow(QMainWindow):
         self.fly_speed = box
         return box
 
+    def choose_tool(self, name: str) -> None:
+        """Pick a tool as if its toolbar button was clicked."""
+        next(action for action in self.tools.actions() if action.text() == name).trigger()
+
+    def show_pivot_mode(self, mode: str) -> None:
+        """The viewport changed the pivot itself (P, Esc): only the box needs to follow."""
+        self.pivot.blockSignals(True)
+        self.pivot.setCurrentText(mode)
+        self.pivot.blockSignals(False)
+
+    def piece_menu(self, position) -> None:
+        """Right-click in the Outliner."""
+        menu = QMenu(self)
+        gl, pieces = self.viewport.gl, bool(self.document.selected_nodes())
+        for label, slot, usable in (
+            ("Go To", lambda: gl.frame(), pieces), ("Hide", gl.hide_selected, pieces),
+            ("Show Only This", gl.isolate_selected, pieces), ("Unhide All", gl.unhide_all, bool(gl.hidden_ids)),
+            (None, None, None),
+            ("Duplicate", self.duplicate, True), ("Drop to Floor", self.drop_to_floor, pieces),
+            ("Reset Transform", self.reset_transform, pieces), ("Delete", self.delete, True),
+        ):
+            if label is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(label, slot).setEnabled(usable)
+        menu.exec(position)
+        menu.deleteLater()
+
     def set_tool(self, name: str) -> None:
         self.viewport.gl.tool = name
         self.viewport.gl.update()
@@ -440,8 +513,9 @@ class MainWindow(QMainWindow):
 
     def toggle_back_faces(self) -> None:
         gl = self.viewport.gl
+        gl.back_faces = self.back_faces.isChecked()
         if gl.renderer is not None:
-            gl.renderer.cull = not self.back_faces.isChecked()
+            gl.renderer.cull = not gl.back_faces
             gl.update()
 
     def set_snap(self, enabled: bool) -> None:
@@ -456,7 +530,9 @@ class MainWindow(QMainWindow):
     def copy(self) -> None:
         """Ctrl+C: selected objects (pasted with Ctrl+V where the mouse points), else script commands as text."""
         if nodes := self.document.selected_nodes():
-            self.copied_nodes = list(nodes)
+            # An id is a place in the lane, which another piece can take over after a delete: remember names too.
+            self.copied_nodes = {key: item.label for key, item in nodes.items()}
+            self.copied_from = self.document.provider
             QApplication.clipboard().setText(f"{self.NODE_CLIPBOARD}{len(nodes)}")
             self.note(f"Copied {len(nodes)} object{'s' * (len(nodes) != 1)}. Ctrl+V pastes where the mouse points.")
         elif text := self.document.copy():
@@ -475,10 +551,18 @@ class MainWindow(QMainWindow):
 
     def paste(self) -> None:
         text = QApplication.clipboard().text()
-        keys = getattr(self, "copied_nodes", [])
         if not text.startswith(self.NODE_CLIPBOARD):
-            self.document.paste(text)
+            if is_script(text):
+                self.document.paste(text)
+            else:
+                self.note("Nothing to paste: copy an object first (Ctrl+C).")
             return
+        keys = []
+        if getattr(self, "copied_from", None) is self.document.provider:
+            now = {item.label: key for key, item in self.document.node_items().items()}
+            keys = [key if (item := self.document.node_items().get(key)) and item.label == label else now.get(label)
+                    for key, label in self.copied_nodes.items()]
+            keys = [key for key in keys if key]
         from ..viewport.raycast import instance_bounds
         by_id = {item.id: item for item in self.document.instances()}
         bounds = [b for k in keys if k in by_id and (b := instance_bounds(self.document, by_id[k])) is not None]
@@ -701,6 +785,14 @@ class MainWindow(QMainWindow):
                       "Restore geometry in Properties (or Edit > Restore All Removed Geometry) to bring it back.")
 
     def select_all(self) -> None:
+        """Every visible piece of the lane (its script commands only in the demo, which has no pieces)."""
+        pieces = set(self.document.node_items())
+        if pieces:
+            self.document.select({item.id for item in self.viewport.gl.visible_items() if item.id in pieces})
+        else:
+            self.select_all_commands()
+
+    def select_all_commands(self) -> None:
         self.document.select({record.id for record in self.document.stage.records})
 
     def validate(self) -> tuple[Diagnostic, ...]:
@@ -721,9 +813,10 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole + 1, issue.node_name)
             item.setData(Qt.ItemDataRole.UserRole, issue.line)
         if not issues:
-            item = QListWidgetItem("No validation issues", self.problems)
+            item = QListWidgetItem("No problems found", self.problems)
             item.setFlags(Qt.ItemFlag.NoItemFlags)
-        self.activity.setTabText(0, f"Problems ({len(issues)})")
+        count = sum(issue.severity != "info" for issue in issues)
+        self.activity.setTabText(0, f"Problems ({count})" if count else "Problems")
         return issues
 
     def select_problem_node(self, item):
@@ -748,9 +841,9 @@ class MainWindow(QMainWindow):
 
     def refresh_status(self) -> None:
         project = self.document.project
-        backend = "Demo" if project.backend == "demo" else "Game stage"
-        self.position_label.setText(f"{backend}   |   Scene {project.stage.scene_index}   |   "
-                                    f"{len(self.document.selection)} selected   ")
+        lane = "Demo lane" if project.backend == "demo" else STAGES.get(project.stage.scene_index, "Lane")
+        count = len(self.document.selection)
+        self.position_label.setText(f"{lane}   ·   {f'{count} selected' if count else 'Nothing selected'}   ")
 
     def note(self, message: str) -> None:
         self.log.appendPlainText(message)
@@ -794,8 +887,18 @@ class MainWindow(QMainWindow):
                                   if type(index) is int and 0 <= index < len(lines) and lines[index].command})
         self.viewport.gl.update()
 
+    def restore_layout(self) -> None:
+        """The window size and panel layout of the last session."""
+        settings = QSettings()
+        for key, restore in (("window/geometry", self.restoreGeometry), ("window/layout", self.restoreState)):
+            if (value := settings.value(key)) is not None:
+                restore(value)
+
     def closeEvent(self, event) -> None:
         if self.workflow.confirm_discard():
+            settings = QSettings()
+            settings.setValue("window/geometry", self.saveGeometry())
+            settings.setValue("window/layout", self.saveState())
             event.accept()
         else:
             event.ignore()

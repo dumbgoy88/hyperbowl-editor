@@ -1,11 +1,11 @@
 """Scene tree and drag source for asset placement."""
-from PySide6.QtCore import QMimeData, QSignalBlocker, Qt, QTimer
+from PySide6.QtCore import QMimeData, QPoint, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QLineEdit, QListWidget, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
 from ..commands.document import Document
-from ..model.backend import STAGE_NAMES
+from ..model.prefabs import STAGES
 from ..model.schema import GROUPS
 from ..viewport.widget import ASSET_MIME
 
@@ -13,11 +13,14 @@ ROLE = Qt.ItemDataRole.UserRole
 
 
 class Outliner(QWidget):
+    frame_requested = Signal()
+    menu_requested = Signal(QPoint)  # global position
+
     def __init__(self, document: Document) -> None:
         super().__init__()
         self.document = document
         self.filter = QLineEdit()
-        self.filter.setPlaceholderText("Filter…")
+        self.filter.setPlaceholderText("Find a piece… (Ctrl+F)")
         self.filter.setClearButtonEnabled(True)
         self.tree = QTreeWidget()
         layout = QVBoxLayout(self)
@@ -38,6 +41,10 @@ class Outliner(QWidget):
         self.tree.setIndentation(15)
         self.items: dict[str, QTreeWidgetItem] = {}
         self.groups: dict[tuple[int, str], QTreeWidgetItem] = {}
+        self.tree.setExpandsOnDoubleClick(False)
+        self.tree.itemDoubleClicked.connect(self.double_clicked)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self.open_menu)
         self.tree.itemSelectionChanged.connect(self.selection_from_tree)
         document.reset.connect(self.reset_expansion)
         # A focus-out edit can change the document during a tree selection event.
@@ -46,6 +53,16 @@ class Outliner(QWidget):
         document.changed.connect(self.refresh_timer.start)
         document.selection_changed.connect(self.selection_from_document)
         self.refresh()
+
+    def double_clicked(self, item: QTreeWidgetItem) -> None:
+        if item.data(0, ROLE):
+            self.frame_requested.emit()
+        else:
+            item.setExpanded(not item.isExpanded())
+
+    def open_menu(self, position: QPoint) -> None:
+        if (item := self.tree.itemAt(position)) and item.data(0, ROLE):
+            self.menu_requested.emit(self.tree.viewport().mapToGlobal(position))
 
     def reset_expansion(self) -> None:
         self.groups.clear()
@@ -91,31 +108,14 @@ class Outliner(QWidget):
             by_scene.setdefault(stage.scene_index, {})
             for index, groups in sorted(by_scene.items()):
                 name = "Bowling Lane" if self.document.project.backend == "demo" else (
-                    STAGE_NAMES[index - 1] if 1 <= index <= 6 else "Scene"
-                )
-                root = QTreeWidgetItem(self.tree, [f"{index:02d}  {name}"])
+                    STAGES[index] if 1 <= index <= 6 else "Shared by every lane")
+                root = QTreeWidgetItem(self.tree, [name])
                 self.roots[index] = root
                 root.setFlags(root.flags() & ~Qt.ItemFlag.ItemIsSelectable)
                 root.setExpanded(True)
-                for group in (*dict.fromkeys(GROUPS.values()), "Other commands"):
-                    records = groups.get(group, [])
-                    if not records and group in ("Placements", "Doors", "Physics", "Other commands"):
-                        continue
-                    parent = QTreeWidgetItem(root, [f"{group}  ({len(records)})"])
-                    parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-                    self.groups[index, group] = parent
-                    for record in records:
-                        label = record.label
-                        if record.command == "sound" and len(record.tokens) > 2:
-                            label = record.tokens[2]
-                        item = QTreeWidgetItem(parent, [label])
-                        item.setData(0, ROLE, record.id)
-                        item.setToolTip(0, record.raw.strip())
-                        self.items[record.id] = item
-                    parent.setExpanded(expanded.get((index, group), group == "Objects"))
                 nodes = self.document.node_items() if index == stage.scene_index else {}
                 if nodes:
-                    group = "Level geometry"
+                    group = "Lane pieces"
                     edited = {edit.path for edit in self.document.project.node_edits}
                     parent = QTreeWidgetItem(root, [f"{group}  ({len(nodes)})"])
                     parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
@@ -131,7 +131,7 @@ class Outliner(QWidget):
                             text += "  ◌ not solid"
                         item = QTreeWidgetItem(parent, [text + ("  •" if node.path in edited else "")])
                         item.setData(0, ROLE, key)
-                        item.setToolTip(0, f"{node.root} / {node.label} (levelN.dat node)")
+                        item.setToolTip(0, f"{node.label}\nDouble-click to go to it, right-click for more")
                         if kind:
                             item.setForeground(0, QColor("#d29922"))
                             item.setToolTip(0, f"{node.label}: {'a light' if kind == 'light' else 'an empty point'}, "
@@ -153,6 +153,22 @@ class Outliner(QWidget):
                                                "Restore in Properties to bring it back.")
                         self.items[key] = item
                     parent.setExpanded(expanded.get((index, group), True))
+                for group in (*dict.fromkeys(GROUPS.values()), "Other commands"):
+                    records = groups.get(group, [])
+                    if not records and group in ("Placements", "Doors", "Physics", "Other commands"):
+                        continue
+                    parent = QTreeWidgetItem(root, [f"{group}  ({len(records)})"])
+                    parent.setFlags(parent.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+                    self.groups[index, group] = parent
+                    for record in records:
+                        label = record.label
+                        if record.command == "sound" and len(record.tokens) > 2:
+                            label = record.tokens[2]
+                        item = QTreeWidgetItem(parent, [label])
+                        item.setData(0, ROLE, record.id)
+                        item.setToolTip(0, record.raw.strip())
+                        self.items[record.id] = item
+                    parent.setExpanded(expanded.get((index, group), group == "Objects" and self.document.project.backend == "demo"))
             self.selection_from_document()
             self.apply_filter(self.filter.text())
             self.tree.verticalScrollBar().setValue(scroll)

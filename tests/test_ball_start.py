@@ -81,12 +81,12 @@ def test_spawn_surface_and_solidity(qapp):
     doc.change(raised, "Raise start")
 
     def distance(issue):
-        return float(re.search(r"approximately ([\d.]+) units", issue.message)[1])
+        return float(re.search(r"lands on \S+ ([\d.]+) units", issue.message)[1])
 
     assert distance(spawn_check(doc)) == pytest.approx(distance(first) + 6)
     doc.change(replace(raised, solidity=tuple((root.name, False) for root in doc.provider.pack.roots)), "Ghost")
     ghost = spawn_check(doc)
-    assert ghost.severity == "warning" and "non-solid" in ghost.message and "no solid" in ghost.message
+    assert ghost.severity == "warning" and "isn't solid" in ghost.message and "nothing solid" in ghost.message
     doc.undo.undo()
     assert spawn_check(doc).severity == "info"
 

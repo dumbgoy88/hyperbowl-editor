@@ -60,7 +60,7 @@ class Inspector(QScrollArea):
         layout.setSpacing(12)
         self.replace_panel(panel)
         if not selected:
-            layout.addWidget(QLabel("Select an item to inspect its properties."))
+            layout.addWidget(self.empty_hint())
             layout.addStretch()
             return
         title = QLabel(selected[0].label if len(selected) == 1 else f"{len(selected)} items selected")
@@ -78,6 +78,14 @@ class Inspector(QScrollArea):
         else:
             layout.addWidget(QLabel("Select commands of the same type to edit them together."))
         layout.addStretch()
+
+    @staticmethod
+    def empty_hint() -> QLabel:
+        hint = QLabel("Nothing selected.\n\nClick a piece in the 3D view or the Outliner to change it. Shift+click "
+                      "selects several.\n\nTo build something new, use the Add menu or drag a prop from Prefabs.")
+        hint.setWordWrap(True)
+        hint.setObjectName("hint")
+        return hint
 
     def record_form(self, layout: QVBoxLayout, records: list) -> None:
         """Editable fields for records that share one command (multi-edit when several)."""
@@ -163,14 +171,18 @@ class Inspector(QScrollArea):
             if mixed:
                 widget.lineEdit().setText("—")
             widget.setKeyboardTracking(False)
-            widget.editingFinished.connect(lambda: commit(widget.value()) if widget.value() != initial else None)
+            typed = typed_in(widget)
+            widget.editingFinished.connect(
+                lambda: commit(widget.value()) if widget.value() != initial or mixed and typed() else None)
             return widget
         if field.kind == "float":
             widget = self.decimal(float(value))
             initial = widget.value()
             if mixed:
                 widget.lineEdit().setText("—")
-            widget.editingFinished.connect(lambda: commit(widget.value()) if widget.value() != initial else None)
+            typed = typed_in(widget)
+            widget.editingFinished.connect(
+                lambda: commit(widget.value()) if widget.value() != initial or mixed and typed() else None)
             return widget
         if field.kind == "color":
             color = QColor.fromRgbF(*value)
@@ -201,8 +213,9 @@ class Inspector(QScrollArea):
                 if component_mixed:
                     control.lineEdit().setText(f"{axis} —")
 
-                def update(spin=control, dim=index, initial=control.value()) -> None:
-                    if spin.value() != initial:
+                def update(spin=control, dim=index, initial=control.value(), mixed=component_mixed,
+                           typed=typed_in(control)) -> None:
+                    if spin.value() != initial or mixed and typed():
                         self.document.set_component(ids, field, offset, dim, spin.value())
 
                 control.editingFinished.connect(update)
@@ -223,9 +236,9 @@ class Inspector(QScrollArea):
         """The collision switch: a big coloured button at the top of Properties (one click flips it; a mixed
         selection becomes all solid). Applied to the level on Install (flags_after[1] bit 0, in-game test 11)."""
         state = "solid" if states == {True} else "ghost" if states == {False} else "mixed"
-        text = {"solid": "■  SOLID: the ball and pins bump into it",
-                "ghost": "□  NOT SOLID: the ball rolls straight through",
-                "mixed": "◩  MIXED: click to make them all solid"}[state]
+        text = {"solid": "■  SOLID\nBall and pins bump into it",
+                "ghost": "□  NOT SOLID\nBall rolls straight through",
+                "mixed": "◩  MIXED\nClick to make all solid"}[state]
         button = QPushButton(text)
         button.setObjectName("solidToggle")
         button.setProperty("state", state)
@@ -244,14 +257,14 @@ class Inspector(QScrollArea):
         layout.setContentsMargins(10, 12, 10, 12)
         layout.setSpacing(12)
         self.replace_panel(panel)
-        title = QLabel(next(iter(nodes.values())).label if len(nodes) == 1 else f"{len(nodes)} nodes selected")
+        title = QLabel(next(iter(nodes.values())).label if len(nodes) == 1 else f"{len(nodes)} pieces selected")
         title.setObjectName("propertyTitle")
         layout.addWidget(title)
         kinds = {self.document.node_kind(key) for key in nodes} - {""}
         states = {self.document.is_solid(key) for key in nodes} - {None}
         if states and not kinds:
             layout.addWidget(self.solid_toggle(set(nodes), states))
-        note = QLabel("Level geometry node (levelN.dat). Transforms are applied to the pack on Install.")
+        note = QLabel("Part of the lane. Your changes reach the game when you Install.")
         note.setWordWrap(True)
         layout.addWidget(note)
         if kinds:
@@ -262,7 +275,7 @@ class Inspector(QScrollArea):
                              "nothing in-game. To build something, use Add (Box, Plane, Ramp, Cylinder) or a "
                              "prop from Prefabs.")
             warning.setWordWrap(True)
-            warning.setStyleSheet("color: #f5cd88")
+            warning.setObjectName("warning")
             layout.addWidget(warning)
         if any(item.label.casefold() == "real_ball" for item in nodes.values()):
             ball = QLabel("Ball start: where the ball starts each frame. Moving it also moves the end of the "
@@ -270,7 +283,7 @@ class Inspector(QScrollArea):
                           "physics object: from a raised start it drops onto whatever is below, so put a platform "
                           "(Add > Box) under it to start higher up (checked in-game).")
             ball.setWordWrap(True)
-            ball.setStyleSheet("color: #8b949e")
+            ball.setObjectName("hint")
             layout.addWidget(ball)
         edits = {edit.path: edit for edit in self.document.project.node_edits}
 
@@ -291,11 +304,17 @@ class Inspector(QScrollArea):
                 control.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
                 control.setPrefix(f"{'XYZ'[axis]} ")
                 control.setMinimumWidth(48)
-                if any(v[axis] != values[0][axis] for v in values):
+                varied = any(v[axis] != values[0][axis] for v in values)
+                if varied:
                     control.lineEdit().setText(f"{'XYZ'[axis]} —")
 
-                def update(spin=control, dim=axis, attr=attribute, initial=control.value()) -> None:
-                    if spin.value() == initial:
+                def update(spin=control, dim=axis, attr=attribute, initial=control.value(), varied=varied,
+                           typed=typed_in(control)) -> None:
+                    if spin.value() == initial and not (varied and typed()):
+                        return
+                    if attr == "scale" and spin.value() == 0:
+                        self.report_error("Scale can't be 0: the piece would have no size.")
+                        spin.setValue(initial)
                         return
                     changed = {}
                     for item in nodes.values():
@@ -315,7 +334,7 @@ class Inspector(QScrollArea):
             gone = QLabel(f"{'This node is' if len(nodes) == 1 else f'{len(removed)} of these are'} removed from "
                           "the game (its name stays, so the stage's scripts still work).")
             gone.setWordWrap(True)
-            gone.setStyleSheet("color: #f5cd88")
+            gone.setObjectName("warning")
             layout.addWidget(gone)
             restore = QPushButton("Restore geometry")
             restore.clicked.connect(lambda: self.document.restore_geometry(removed))
@@ -360,7 +379,7 @@ class Inspector(QScrollArea):
                 note = QLabel(f"Imported from {imported.source or 'a model file'}. Its materials are copies of "
                               "this lane's, showing the model's pictures and colours.")
                 note.setWordWrap(True)
-                note.setStyleSheet("color: #8b949e")
+                note.setObjectName("hint")
                 layout.addWidget(note)
                 form = QFormLayout()
                 glow = self.decimal(imported.glow)
@@ -518,6 +537,13 @@ class Inspector(QScrollArea):
         widget.setKeyboardTracking(False)
         widget.setValue(value)
         return widget
+
+
+def typed_in(spin: QAbstractSpinBox) -> Callable[[], bool]:
+    """Whether someone typed in the box. With a mixed selection, typing the first item's own value still counts."""
+    typed = []
+    spin.lineEdit().textEdited.connect(typed.append)
+    return lambda: bool(typed)
 
 
 class DecimalInput(QDoubleSpinBox):

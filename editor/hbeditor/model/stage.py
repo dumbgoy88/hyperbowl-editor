@@ -60,6 +60,17 @@ class Record:
         return replace(self, raw=raw)
 
 
+def is_script(text: str) -> bool:
+    """Whether every command in `text` is one the game (or the demo) knows, so it can be pasted into a script."""
+    from .schema import SCHEMA
+    try:
+        from hbtools.scene import _SIGNATURES
+    except ImportError:
+        _SIGNATURES = {}
+    records = Stage.parse(text).records
+    return bool(records) and all(r.command in _SIGNATURES or r.command in SCHEMA for r in records)
+
+
 @dataclass(frozen=True)
 class Diagnostic:
     line: int  # one-based, zero for a document-wide diagnostic

@@ -190,7 +190,7 @@ class PrefabPanel(QWidget):
     def refresh(self) -> None:
         self.pending.clear()
         if self.sources is None:
-            self.message.setText("Start a map from a game lane (File › New Map from Lane…, Ctrl+N) to place props from all six lanes.")
+            self.message.setText("Start a map from a game lane (File › New Map from Lane…, Ctrl+Shift+N) to place props from all six lanes.")
             self.stack.setCurrentWidget(self.message)
             self.show_details()
             return
@@ -292,8 +292,11 @@ class PrefabPanel(QWidget):
             from ..model.thumbnails import thumbnail
             pack = self.pack(scene)
             if pack is not None:
-                icon = QIcon(QPixmap.fromImage(thumbnail(pack, path, self.pack_file(scene), THUMB)))
-                self.icons[scene, path] = icon
+                try:
+                    icon = QIcon(QPixmap.fromImage(thumbnail(pack, path, self.pack_file(scene), THUMB)))
+                    self.icons[scene, path] = icon
+                except Exception:  # noqa: BLE001 - a bad node only loses its picture
+                    icon = None
         self.preview.setPixmap(icon.pixmap(THUMB, THUMB) if icon else QPixmap())
         self.info.setText(f"<b>{label}</b><br>from {STAGES.get(scene, '?')}<br>"
                           f"<span style='color:#8b949e'>{path}</span>")

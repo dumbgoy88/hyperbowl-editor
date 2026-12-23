@@ -1,20 +1,21 @@
 """File dialogs, preferences, and explicit game installation actions."""
+from dataclasses import replace as dataclass_replace
 import os
 import json
 from datetime import datetime, timezone
 from pathlib import Path
 import subprocess
 
-from PySide6.QtCore import QObject, QSettings, QStandardPaths, QTimer
+from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QUndoCommand
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
+    QApplication, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QInputDialog,
     QLineEdit, QMessageBox, QPushButton, QWidget,
 )
 
 from hbtools.exe_patch import PatchError, original_of, patch_version, set_patch
 
-from ..io.install import install_files, latest_backup, restore_files, targets
+from ..io.install import active_backups, install_files, restore_files, targets
 from ..io.project import atomic_write, load_project, save_project
 from ..model.backend import BACKENDS, Project, STAGE_FILE_NAMES
 from ..model.demo import template
@@ -42,6 +43,23 @@ def game_environment() -> dict[str, str] | None:
                    "PYTHONHOME", "PYTHONPATH", "QML2_IMPORT_PATH", "QML_IMPORT_PATH"}
     return {key: value for key, value in os.environ.items()
             if key not in bundle_vars and not key.startswith("QT_")}
+
+
+def editor_running(pid) -> bool:
+    """Whether another running editor has this process id (ids are reused, e.g. after a restart)."""
+    if type(pid) is not int or pid <= 0 or pid == os.getpid():
+        return False
+    try:
+        return b"hbeditor" in Path(f"/proc/{pid}/cmdline").read_bytes().lower()
+    except OSError:
+        return False
+
+
+def readable_time(stamp: str) -> str:
+    try:
+        return datetime.fromisoformat(stamp).astimezone().strftime("%d %B %Y, %H:%M")
+    except ValueError:
+        return "an unknown time"
 
 
 def lane_index(name: str) -> int | None:
@@ -72,13 +90,14 @@ class Workflow(QObject):
         root = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state"))
         return root / "hyperbowl-editor"
 
+    # Each running editor has its own autosave, so two open editors can't overwrite or clear each other's.
     @property
     def autosave_path(self) -> Path:
-        return self.autosave_dir / "autosave.hbproj"
+        return self.autosave_dir / f"autosave-{os.getpid()}.hbproj"
 
     @property
     def autosave_info_path(self) -> Path:
-        return self.autosave_dir / "autosave.json"
+        return self.autosave_path.with_suffix(".json")
 
     def clear_autosave(self) -> None:
         self.autosave_path.unlink(missing_ok=True)
@@ -87,13 +106,16 @@ class Workflow(QObject):
     def autosave(self) -> None:
         if self.window.document.undo.isClean():
             return
-        self.autosave_dir.mkdir(parents=True, exist_ok=True)
-        save_project(self.autosave_path, self.window.document.project, self.window.editor_state())
-        metadata = json.dumps({
-            "source": str(self.path) if self.path else None,
-            "time": datetime.now(timezone.utc).isoformat(), "pid": os.getpid(),
-        }).encode("utf-8")
-        atomic_write(self.autosave_info_path, metadata)
+        try:
+            self.autosave_dir.mkdir(parents=True, exist_ok=True)
+            save_project(self.autosave_path, self.window.document.project, self.window.editor_state())
+            metadata = json.dumps({
+                "source": str(self.path) if self.path else None,
+                "time": datetime.now(timezone.utc).isoformat(), "pid": os.getpid(),
+            }).encode("utf-8")
+            atomic_write(self.autosave_info_path, metadata)
+        except (OSError, ValueError) as error:
+            self.window.note(f"Autosave failed, so save your project yourself: {error}")
 
     def recovery_prompt(self, when: str) -> bool:
         return QMessageBox.question(
@@ -102,29 +124,36 @@ class Workflow(QObject):
             BUTTON.Yes | BUTTON.No, BUTTON.Yes,
         ) == BUTTON.Yes
 
-    def recover_autosave(self) -> None:
-        if not self.autosave_path.is_file() or not self.autosave_info_path.is_file():
-            return
-        try:
-            info = json.loads(self.autosave_info_path.read_text(encoding="utf-8"))
-            pid = info.get("pid")
-            if type(pid) is int and pid > 0:
-                try:
-                    os.kill(pid, 0)
-                    return
-                except PermissionError:
-                    return
-                except ProcessLookupError:
-                    pass
-            if not self.recovery_prompt(str(info.get("time", "an unknown time"))):
-                self.clear_autosave()
-                return
-            project, state = load_project(self.autosave_path)
-            source = Path(info["source"]) if info.get("source") else None
-            self.replace(project, source, state)
+    def recover_autosave(self) -> bool:
+        """Offer the work of editors that crashed, newest first. True once one is open again."""
+        found = []
+        for info_path in self.autosave_dir.glob("autosave*.json"):  # "autosave.json": written by v0.2.0 and older
+            saved = info_path.with_suffix(".hbproj")
+            try:
+                info = json.loads(info_path.read_text(encoding="utf-8"))
+                if saved.is_file() and not editor_running(info.get("pid")):
+                    found.append((str(info.get("time", "")), info, saved, info_path))
+            except (OSError, ValueError, AttributeError):
+                continue
+        for when, info, saved, info_path in sorted(found, key=lambda entry: entry[0], reverse=True):
+            if not self.recovery_prompt(readable_time(when)):
+                saved.unlink(missing_ok=True)
+                info_path.unlink(missing_ok=True)
+                continue
+            try:
+                project, state = load_project(saved)
+                source = Path(info["source"]) if info.get("source") else None
+                self.replace(self.with_game_files(project), source, state)
+            except Exception as error:  # noqa: BLE001 - the file stays for another try
+                self.fail(error, f"Couldn't recover the autosave. It's still at {saved}")
+                continue
             self.window.document.undo.push(QUndoCommand("Recovered autosave"))
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
-            self.fail(error)
+            self.autosave()  # safe again before the old copy goes
+            if saved != self.autosave_path and self.autosave_path.is_file():
+                saved.unlink(missing_ok=True)
+                info_path.unlink(missing_ok=True)
+            return True
+        return False
 
     @property
     def target(self) -> Path:
@@ -150,13 +179,13 @@ class Workflow(QObject):
         return result == BUTTON.Discard or (result == BUTTON.Save and self.save())
 
     def replace(self, project: Project, path: Path | None = None, state: dict | None = None) -> None:
+        self.window.document.open(project)  # raises before anything changes if it can't
         self.clear_autosave()
         self.path = path
-        self.window.document.open(project)
         if state:
             self.window.restore_editor_state(state)
         elif project.backend == "native":
-            self.window.viewport.gl.frame(False)
+            self.window.viewport.gl.view_start()
         self.window.refresh_title()
 
     def new(self) -> None:
@@ -165,7 +194,7 @@ class Workflow(QObject):
             self.window.note("Created a stage from the Bowling Lane template.")
 
     def open_project(self) -> None:
-        start = str(self.stage_folder() or "")
+        start = str(self.project_folder())
         filename, _ = QFileDialog.getOpenFileName(
             self.window, "Open a project or a game lane", start,
             "Projects and game lanes (*.hbproj *.enc *.dat);;HyperBowl projects (*.hbproj);;"
@@ -182,16 +211,39 @@ class Workflow(QObject):
             self.fail(ValueError(f"{path.name} isn't a lane. Pick a v5-…sceneN.enc or levelN.dat file "
                                  "(common.dat and v5-commonscenes.enc are shared by every lane)."))
 
+    def project_folder(self) -> Path:
+        """Where the last project was saved or opened, else Documents."""
+        last = Path(self.settings.value("project/folder", "", type=str) or "/nonexistent")
+        if last.is_dir():
+            return last
+        documents = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation))
+        return documents if documents.is_dir() else Path.home()
+
+    def with_game_files(self, project: Project) -> Project:
+        """A project made on another computer points at that computer's game folder: use this one's instead."""
+        if project.backend != "native" or (project.data_dir is not None and project.data_dir.is_dir()):
+            return project
+        folder = self.stage_folder()
+        if folder is None:
+            self.window.note("This project's game files weren't found. Set the game's Data folder in "
+                             "File > Preferences, then open it again.")
+            return project
+        return dataclass_replace(project, data_dir=folder)
+
     def open_path(self, path: Path) -> None:
+        if not path.is_file():
+            self.settings.setValue("project/recent", [p for p in self.recent() if p != str(path)])
+            self.fail(FileNotFoundError(f"{path} isn't there any more."))
+            return
         if not self.confirm_discard():
             return
         try:
             project, state = load_project(path)
-            self.replace(project, path, state)
+            self.replace(self.with_game_files(project), path, state)
             self.remember(path)
             self.window.note(f"Opened {path.name}.")
-        except (OSError, ValueError) as error:
-            self.fail(error)
+        except Exception as error:  # noqa: BLE001 - a damaged project must not fail silently
+            self.fail(error, f"Couldn't open {path.name}")
 
     def new_blank(self, ask: bool = True) -> bool:
         """A bare Classic lane: lane, gutters, pins and ball stay; every piece of scenery is removed.
@@ -215,7 +267,7 @@ class Workflow(QObject):
         document.remove_geometry(keys)
         document.undo.clear()
         document.undo.setClean()
-        self.window.viewport.gl.frame(False)
+        self.window.viewport.gl.view_start()
         self.window.refresh_title()
         self.window.note("New blank map (Classic lane, scenery removed). Add shapes from Add, props from Prefabs.")
         return True
@@ -274,7 +326,8 @@ class Workflow(QObject):
     def save(self, choose: bool = False) -> bool:
         path = self.path
         if path is None or choose:
-            filename, _ = QFileDialog.getSaveFileName(self.window, "Save HyperBowl project", str(path or "Lane.hbproj"),
+            filename, _ = QFileDialog.getSaveFileName(self.window, "Save HyperBowl project",
+                                                      str(path or self.project_folder() / "My lane.hbproj"),
                                                        "HyperBowl projects (*.hbproj)")
             if not filename:
                 return False
@@ -302,13 +355,18 @@ class Workflow(QObject):
 
     def remember(self, path: Path) -> None:
         full = str(path.resolve())
+        self.settings.setValue("project/folder", str(path.resolve().parent))
         self.settings.setValue("project/recent", [full, *(p for p in self.recent() if p != full)][:10])
 
     def outputs(self) -> dict[str, bytes]:
         if any(issue.severity == "error" for issue in self.window.validate()):
             raise ValueError("Resolve errors in the Problems panel before exporting.")
         document = self.window.document
-        return document.backend.export(document.project)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)  # large lanes take a few seconds
+        try:
+            return document.backend.export(document.project)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def export(self) -> None:
         folder = QFileDialog.getExistingDirectory(self.window, "Export stage files")
@@ -331,8 +389,8 @@ class Workflow(QObject):
             for name, path in paths.items():
                 atomic_write(path, files[name])
             self.window.note(f"Exported {', '.join(files)}.")
-        except (OSError, ValueError) as error:
-            self.fail(error)
+        except Exception as error:  # noqa: BLE001 - building a level can fail in many ways; never silently
+            self.fail(error, "Couldn't export the lane")
 
     def install(self) -> None:
         try:
@@ -346,8 +404,9 @@ class Workflow(QObject):
                 raise FileNotFoundError(f"Launcher not found: {launcher}")
             answer = QMessageBox.question(
                 self.window, "Install & Play",
-                f"Back up and install these files in {data_dir}?\n\n" + "\n".join(files),
-                BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel,
+                "Put this lane in the game and start it?\n\nThe game's current files are backed up first; "
+                "Game > Restore Originals puts them back.\n\nFiles: " + ", ".join(files) + f"\nFolder: {data_dir}",
+                BUTTON.Yes | BUTTON.Cancel, BUTTON.Yes,
             )
             if answer != BUTTON.Yes:
                 return
@@ -355,23 +414,38 @@ class Workflow(QObject):
             self.window.note(f"Installed stage. Backup saved to {backup}")
             subprocess.Popen(["bash", str(launcher)], cwd=launcher.parent, start_new_session=True,
                              env=game_environment())
-        except (OSError, ValueError) as error:
-            self.fail(error)
+        except Exception as error:  # noqa: BLE001 - building a level can fail in many ways; never silently
+            self.fail(error, "Couldn't install the lane")
 
     def restore(self) -> None:
         try:
             data_dir = self.target
-            backup = latest_backup(data_dir, self.backups)
-            if backup is None:
-                raise ValueError("No active backups for the configured game Data folder.")
-            answer = QMessageBox.question(self.window, "Restore originals",
-                                          f"Restore files from {backup.name} in {data_dir}?",
-                                          BUTTON.Yes | BUTTON.Cancel, BUTTON.Cancel)
-            if answer == BUTTON.Yes:
-                restore_files(data_dir, backup)
-                self.window.note(f"Restored Data files from {backup.name}.")
+            backups = active_backups(data_dir, self.backups)
+            if not backups:
+                raise ValueError("Nothing to restore: the editor hasn't changed the game's files.")
+            box = QMessageBox(QMessageBox.Icon.Question, "Restore Originals",
+                              "Put the game's own files back?", parent=self.window)
+            box.setInformativeText(f"You have installed {len(backups)} time{'s' * (len(backups) != 1)} since the "
+                                   f"originals.\nFolder: {data_dir}\n\nYour projects are not affected.")
+            everything = box.addButton("Restore Originals", QMessageBox.ButtonRole.AcceptRole)
+            last = box.addButton("Undo Last Install Only", QMessageBox.ButtonRole.AcceptRole) if len(
+                backups) > 1 else None
+            box.addButton(BUTTON.Cancel)
+            box.setDefaultButton(everything)
+            box.exec()
+            if box.clickedButton() is everything:
+                self.restore_all()
+            elif last is not None and box.clickedButton() is last:
+                restore_files(data_dir, backups[0])
+                self.window.note("Undid the last install.")
         except (OSError, ValueError) as error:
             self.fail(error)
+
+    def restore_all(self) -> None:
+        """Undo every install, newest first, which ends at the files the game came with."""
+        for backup in active_backups(self.target, self.backups):
+            restore_files(self.target, backup)
+        self.window.note("The game's original files are back.")
 
     @property
     def game_exe(self) -> Path:
@@ -471,8 +545,11 @@ class Workflow(QObject):
         if window.exec() and target.text().strip() and launcher.text().strip():
             self.settings.setValue("game/data", target.text().strip())
             self.settings.setValue("game/launcher", launcher.text().strip())
-            self.window.note("Updated game paths.")
+            self.window.note("Updated game paths." if self.stage_folder() is not None else
+                             "Saved, but that Data folder has no lanes in it (level1.dat and common.dat).")
 
-    def fail(self, error: Exception) -> None:
-        self.window.note(str(error))
-        QMessageBox.warning(self.window, "HyperBowl Level Editor", str(error))
+    def fail(self, error: Exception, what: str = "") -> None:
+        detail = str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error)
+        message = f"{what}: {detail or type(error).__name__}" if what else detail
+        self.window.note(message)
+        QMessageBox.warning(self.window, "HyperBowl Level Editor", message)

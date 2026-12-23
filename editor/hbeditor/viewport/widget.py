@@ -1,6 +1,6 @@
 """Qt viewport wiring for the camera, renderer and editing controls."""
 from functools import lru_cache
-from math import radians, tan
+from math import atan2, degrees, radians, tan
 from time import monotonic
 
 import numpy as np
@@ -24,6 +24,8 @@ BUTTON = Qt.MouseButton
 MOD = Qt.KeyboardModifier
 KEY = Qt.Key
 FLY_KEYS = {KEY.Key_W, KEY.Key_A, KEY.Key_S, KEY.Key_D, KEY.Key_Q, KEY.Key_E, KEY.Key_Shift, KEY.Key_Control}
+TOOL_KEYS = {KEY.Key_W: "Move", KEY.Key_E: "Rotate", KEY.Key_R: "Scale", KEY.Key_M: "Measure"}
+BACKDROP = 1000.
 FLY_SPEED = 8.             # default fly speed, world units per second (1 unit is about 10 inches)
 FLY_SPEED_RANGE = (.5, 200.)
 
@@ -57,7 +59,8 @@ def overlay_text(text: str, color: str, ratio: float) -> QImage:
 class GLViewport(QOpenGLWidget):
     unavailable = Signal(str)
     prefab_dropped = Signal(int, str, str, object)  # scene, node path, label, (x, y, z)
-    pivot_requested = Signal()
+    pivot_requested = Signal(str)  # the pivot mode the toolbar should show
+    tool_requested = Signal(str)
     fly_speed_changed = Signal(float)
 
     def __init__(self, document: Document) -> None:
@@ -79,6 +82,8 @@ class GLViewport(QOpenGLWidget):
         self.pivot_mode = "Selection centre"
         self.custom_pivot = None
         self.placing_pivot = False
+        self.back_faces = False
+        self.hovered = None            # gizmo handle under the mouse
         self.grid_size = 1.            # grid cell and move-snap step, in world units
         self.grid_extent: float | None = None  # None = fit the open stage
         self.renderer: Renderer | None = None
@@ -100,6 +105,7 @@ class GLViewport(QOpenGLWidget):
         self.refresh()
 
     def reload_buffers(self) -> None:
+        self._bounds_cache = None  # added pieces reuse paths, so their old boxes are stale
         if self.renderer:
             self.makeCurrent()
             self.renderer.reset()
@@ -114,8 +120,8 @@ class GLViewport(QOpenGLWidget):
         self.camera = Camera()
         self.measure_points.clear()
         self.measure_ball = None
-        self.custom_pivot = None
-        self.placing_pivot = False
+        self.set_pivot_mode("Selection centre")
+        self.pivot_requested.emit("Selection centre")
         self.hidden_ids.clear()
         self.drag = None
 
@@ -208,6 +214,7 @@ class GLViewport(QOpenGLWidget):
             if self.context().isOpenGLES() or self.context().format().version() < (3, 3):
                 raise RuntimeError("OpenGL 3.3 core is required for the 3D view.")
             self.renderer = Renderer()
+            self.renderer.cull = not self.back_faces
             self.fit_world()
             self.context().aboutToBeDestroyed.connect(self.release_gl)
         except Exception as error:
@@ -246,7 +253,7 @@ class GLViewport(QOpenGLWidget):
     def set_pivot_mode(self, mode):
         self.pivot_mode = mode
         self.custom_pivot = None
-        self.placing_pivot = False
+        self.placing_pivot = mode == "Custom point"  # the next click places it
         self.cancel_drag()
 
     def axes(self, selected, mode):
@@ -323,7 +330,8 @@ class GLViewport(QOpenGLWidget):
             active = SCALED.get(self.drag.axis, ()) if self.drag and self.drag.mode == "Scale" else ()
             for axis, points in paths.items():
                 color = QColor(handle_color(axis))
-                lit = self.drag is not None and (self.drag.axis == axis or axis < 3 and axis in active)
+                lit = (self.hovered == axis if self.drag is None
+                       else self.drag.axis == axis or axis < 3 and axis in active)
                 painter.setPen(QPen(color.lighter(135) if lit else color, 3.5 if lit else 2.5))
                 if axis == UNIFORM or axis in PLANES:
                     fill = QColor(color)
@@ -400,6 +408,9 @@ class GLViewport(QOpenGLWidget):
     def mousePressEvent(self, event) -> None:
         self.setFocus()
         self.previous = event.position()
+        if self.drag and event.button() == BUTTON.RightButton and not self.drag.modal:
+            self.cancel_drag()  # right-click during a drag puts the piece back
+            return
         if self.drag and self.drag.modal:
             if event.button() == BUTTON.LeftButton:
                 self.commit_drag()
@@ -462,6 +473,15 @@ class GLViewport(QOpenGLWidget):
         if self.navigation:
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
 
+    def handle_at(self, point: QPointF) -> int | None:
+        """The gizmo handle a click at `point` would grab."""
+        selected, center, size = self.gizmo()
+        if not selected:
+            return None
+        matrix = self.view_matrix()
+        return hit_test(handles(center, size, self.tool, lambda p: self.project(p, matrix),
+                                self.axes(selected, self.tool)), point)
+
     def refresh_drag(self, point: QPointF | None = None, snap: bool | None = None) -> None:
         if not self.drag:
             return
@@ -487,6 +507,9 @@ class GLViewport(QOpenGLWidget):
         elif self.navigation:
             self.camera.turn(delta.x(), delta.y(), self.navigation == "Fly")
         elif KEY.Key_V not in self.keys:
+            if (handle := self.handle_at(point)) != self.hovered:
+                self.hovered = handle
+                self.update()
             return
         self.update()
 
@@ -582,15 +605,16 @@ class GLViewport(QOpenGLWidget):
         elif event.key() == KEY.Key_V and not event.modifiers() and not self.navigation:
             self.keys.add(KEY.Key_V)
             self.update()
+        elif event.key() in TOOL_KEYS and not event.modifiers() and not self.navigation and not self.drag:
+            self.tool_requested.emit(TOOL_KEYS[event.key()])
         elif event.key() == KEY.Key_P and not event.modifiers() and not self.navigation and not self.drag:
-            self.pivot_requested.emit()
+            self.pivot_requested.emit("Custom point")
             self.pivot_mode = "Custom point"
             self.placing_pivot = True
             self.update()
         elif event.key() == KEY.Key_Escape and self.placing_pivot:
-            self.custom_pivot = None
-            self.placing_pivot = False
-            self.update()
+            self.set_pivot_mode("Selection centre")
+            self.pivot_requested.emit("Selection centre")
         elif event.key() == KEY.Key_Escape and self.tool == "Measure":
             self.measure_points.clear()
             self.update()
@@ -632,9 +656,34 @@ class GLViewport(QOpenGLWidget):
         self.camera.target += unit(direction) * self.fly_speed * seconds * boost
         self.update()
 
+    def backdrops(self) -> set[str]:
+        """The lane's own sky, sea and far mountains: over 1,000 units wide, when no lane's playable part passes 700."""
+        from .raycast import instance_bounds
+        nodes, added = self.document.node_items(), self.document.copy_paths()
+        return {item.id for item in self.items if item.id in nodes and nodes[item.id].path not in added
+                and (box := instance_bounds(self.document, item)) and np.linalg.norm(box[1] - box[0]) > BACKDROP}
+
+    def view_start(self) -> None:
+        """Look at the pins from behind the ball, as the player does (the whole lane when it has no ball)."""
+        places = {self.document.node_label(item.id).casefold(): np.array(item.position) for item in self.items}
+        ball = places.get("real_ball")
+        pins = next((place for name, place in sorted(places.items()) if name.startswith("a_pin")), None)
+        if ball is None or pins is None:
+            self.frame(False)
+            return
+        back = ball - pins
+        self.camera.target = ball + [0., 1., 0.]
+        self.camera.yaw = degrees(atan2(back[0], back[2])) % 360
+        self.camera.pitch, self.camera.distance = 22., 12.
+        self.update()
+
     def frame(self, selected: bool = True) -> None:
         points = []
-        for item in self.visible_items():
+        items = self.visible_items()
+        if not selected:
+            backdrops = self.backdrops()
+            items = [item for item in items if item.id not in backdrops] or items
+        for item in items:
             if selected and item.id not in self.document.selection:
                 continue
             matrix = transform(item)

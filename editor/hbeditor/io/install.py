@@ -101,9 +101,15 @@ def restore_files(data_dir: Path, backup: Path) -> None:
         atomic_write(manifest_path, json.dumps(manifest).encode())
 
 
-def latest_backup(data_dir: Path, backup_root: Path) -> Path | None:
+def active_backups(data_dir: Path, backup_root: Path) -> list[Path]:
+    """Backups of installs into `data_dir` that haven't been undone, newest first."""
+    found = []
     for path in sorted(backup_root.glob("*/manifest.json"), reverse=True):
         manifest = json.loads(path.read_text())
         if manifest["data_dir"] == str(data_dir.resolve()) and not manifest.get("restored"):
-            return path.parent
-    return None
+            found.append(path.parent)
+    return found
+
+
+def latest_backup(data_dir: Path, backup_root: Path) -> Path | None:
+    return next(iter(active_backups(data_dir, backup_root)), None)

@@ -1,12 +1,23 @@
 """Stage Settings dock: friendly gameplay tuning on top of the stage script (undoable like any edit)."""
-from PySide6.QtCore import Qt
+from math import isfinite
+
 from PySide6.QtWidgets import (
     QCheckBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
 from ..commands.document import Document
+from .inspector import DecimalInput
 from ..model.settings import PHYSICS, clear_setting, physics, read_settings, set_physics, set_setting
+
+
+def number(text: str | None) -> float:
+    """A script number, or 0 while it is being typed or misspelt (Problems reports it)."""
+    try:
+        value = float((text or "0").rstrip("fF"))
+    except ValueError:
+        return 0.
+    return value if isfinite(value) else 0.
 
 
 class SettingsPanel(QScrollArea):
@@ -59,7 +70,7 @@ class SettingsPanel(QScrollArea):
         _, values = physics(stage)
         values = values or ("20", ".2", ".8")
         for axis, ((_, label), text) in enumerate(zip(PHYSICS, values)):
-            spin = self.decimal(float(text.rstrip("fF")))
+            spin = self.decimal(number(text))
 
             def commit(spin=spin, axis=axis, initial=spin.value()) -> None:
                 if spin.value() != initial:
@@ -68,7 +79,7 @@ class SettingsPanel(QScrollArea):
 
             spin.editingFinished.connect(commit)
             form.addRow(label, spin)
-        note = QLabel("Values marked * are inferred from their names and not yet verified in-game.")
+        note = QLabel("* Our best guess from the name; not checked in the game yet.")
         note.setWordWrap(True)
         note.setObjectName("hint")
         layout.addWidget(note)
@@ -93,7 +104,7 @@ class SettingsPanel(QScrollArea):
     def editor(self, entry) -> QWidget:
         setting = entry.setting
         current = entry.value if entry.value is not None else entry.inherited
-        number = float(current.rstrip("fF")) if current else 0.0
+        value = number(current)
         row = QWidget()
         box = QHBoxLayout(row)
         box.setContentsMargins(0, 0, 0, 0)
@@ -104,32 +115,32 @@ class SettingsPanel(QScrollArea):
 
         if setting.kind == "bool":
             widget = QCheckBox()
-            widget.setChecked(bool(number) != setting.inverted)
+            widget.setChecked(bool(value) != setting.inverted)
             widget.toggled.connect(lambda on: commit(int(on != setting.inverted)))
         elif setting.kind == "int":
             widget = QSpinBox()
             widget.setRange(int(setting.minimum), int(setting.maximum))
-            widget.setValue(int(number))
+            widget.setValue(int(max(setting.minimum, min(value, setting.maximum))))
             widget.setSuffix(f" {setting.unit}" if setting.unit else "")
             widget.setKeyboardTracking(False)
             widget.editingFinished.connect(
-                lambda w=widget, initial=int(number): commit(w.value()) if w.value() != initial else None)
+                lambda w=widget, initial=widget.value(): commit(w.value()) if w.value() != initial else None)
         else:
-            widget = self.decimal(number)
+            widget = self.decimal(value)
             widget.setRange(setting.minimum, setting.maximum)
             widget.setSuffix(f" {setting.unit}" if setting.unit else "")
             widget.editingFinished.connect(
-                lambda w=widget, initial=number: commit(w.value()) if w.value() != initial else None)
+                lambda w=widget, initial=widget.value(): commit(w.value()) if w.value() != initial else None)
         box.addWidget(widget, 1)
         if entry.value is None:
-            state = QLabel("common" if entry.inherited is not None else "unset")
-            state.setToolTip("Not set by this stage; editing adds an override line to the script.")
+            state = QLabel("default" if entry.inherited is not None else "not set")
+            state.setToolTip("The game's shared value. Changing it sets it for this lane only.")
             state.setObjectName("hint")
             box.addWidget(state)
         else:
             reset = QPushButton("↺")
             reset.setFixedWidth(28)
-            reset.setToolTip(f"Remove this stage's override (common value: {entry.inherited or 'none'})")
+            reset.setToolTip(f"Go back to the game's shared value ({entry.inherited or 'none'})")
             reset.clicked.connect(lambda: self.document.change(
                 clear_setting(self.document.stage, setting.name), f"Reset {setting.label}"))
             box.addWidget(reset)
@@ -137,7 +148,7 @@ class SettingsPanel(QScrollArea):
 
     @staticmethod
     def decimal(value: float) -> QDoubleSpinBox:
-        widget = QDoubleSpinBox()
+        widget = DecimalInput()
         widget.setRange(-1e6, 1e6)
         widget.setDecimals(4)
         widget.setSingleStep(.1)
